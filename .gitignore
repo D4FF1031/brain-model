@@ -1,0 +1,47 @@
+# 出力結果はGitHubに上げない
+output/*
+!output/.gitkeep
+
+# 本物のデータ(患者データ・研究の生データ)は上げない
+data/private/
+
+# パスワードや鍵を書いたファイルは上げない
+.env
+*.key
+
+# パソコンが自動で作るゴミファイル
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Pythonが自動で作るファイル
+__pycache__/
+*.pyc
+.venv/
+
+# ===== 教科書の表と写真は絶対に上げない =====
+# 表の実物・写真はリポジトリの外のフォルダに置くこと。ここは入れてしまったときの保険。
+symptom-tables/
+症状の表/
+教科書/
+写真/
+*.csv
+*.tsv
+*.xls
+*.xlsx
+*.xlsm
+*.ods
+*.pdf
+*.jpg
+*.jpeg
+*.heic
+*.heif
+*.tif
+*.tiff
+*.webp
+*.bmp
+*.docx
+*.png
+# 例外:偽物とわかるダミーの表と、アプリの画面・位置確認の画像だけ
+!data/sample/ダミー_*.csv
+!docs/images/*.png

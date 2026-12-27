@@ -1,0 +1,138 @@
+"""公開データから、アプリ用のデータ(src/data)を作る。
+
+使い方: python tools/build_data.py <作業フォルダ>
+作業フォルダに必要なもの(入手先は docs/データの出典と条件.md):
+  data/tpl-MNI152NLin2009cSym_*      基準の平均脳と CerebrA
+  data/a2c_*  2009a非対称 → 2009c対称 の位置合わせ (ANTs SyN)
+  data/n2c_*  FSLのMNI152 → 2009c対称 の位置合わせ (ANTs SyN)
+  human.tt.gz, human.txt             HCP1065 線維
+  jhu/data/atlases/JHU/JHU-ICBM-labels-1mm.nii.gz
+座標はすべて RAS(x が正 = 本人の右)。
+"""
+import gzip, json, os, struct, sys
+import ants, nibabel as nib, numpy as np, pandas as pd
+from scipy import ndimage as ndi
+from skimage import measure
+import fast_simplification
+
+W = sys.argv[1]
+OUT = os.path.join(os.path.dirname(__file__), '..', 'src', 'data')
+os.makedirs(OUT, exist_ok=True)
+B = f'{W}/data/tpl-MNI152NLin2009cSym_'
+report = {}
+
+t1 = nib.load(B + 'res-1_T1w.nii.gz')
+AFF = t1.affine
+mask = nib.load(B + 'res-1_desc-brain_mask.nii.gz').get_fdata() > 0
+lab = np.asarray(nib.load(B + 'atlas-CerebrA_res-1_dseg.nii.gz').dataobj).astype(np.uint8)
+
+
+def write_mz3(path, v, f):
+    """NiiVue が読む MZ3 形式(gzip)"""
+    raw = struct.pack('<HHIII', 23117, 3, len(f), len(v), 0)
+    raw += f.astype('<i4').tobytes() + v.astype('<f4').tobytes()
+    with gzip.GzipFile(path, 'wb', 9, mtime=0) as h:
+        h.write(raw)
+
+
+def mesh(vol, name, sigma, target):
+    g = ndi.gaussian_filter(vol.astype(np.float32), sigma)
+    v, f, _, _ = measure.marching_cubes(g, 0.5)
+    f = f[:, ::-1]
+    v = nib.affines.apply_affine(AFF, v).astype(np.float32)
+    if len(f) > target:
+        v, f = fast_simplification.simplify(v, f.astype(np.int32), 1 - target / len(f))
+    a, b, c = v[f[:, 0]], v[f[:, 1]], v[f[:, 2]]
+    if np.einsum('ij,ij->i', a, np.cross(b, c)).sum() < 0:  # 面の向きを外向きにそろえる
+        f = f[:, ::-1]
+    write_mz3(f'{OUT}/{name}.mz3', v, f)
+
+
+def center(m):
+    return nib.affines.apply_affine(AFF, np.argwhere(m)).mean(0).round(1).tolist()
+
+
+# 1. 平均脳(脳だけを切り出し、8ビットに軽量化。格子は 1mm のまま)
+d = t1.get_fdata() * ndi.binary_dilation(mask, iterations=2)
+d = np.clip(d / np.percentile(d[mask], 99.8) * 255, 0, 255).astype(np.uint8)
+h = nib.Nifti1Image(d, AFF)
+h.set_sform(AFF, 4); h.set_qform(AFF, 4)
+nib.save(h, f'{OUT}/t1.nii.gz')
+
+# 2. 脳表面(灰白質+白質)
+gm = nib.load(B + 'res-1_label-GM_probseg.nii.gz').get_fdata()
+wm = nib.load(B + 'res-1_label-WM_probseg.nii.gz').get_fdata()
+br = ((gm + wm) > 0.5) & mask
+cc, _ = ndi.label(br)
+br = cc == np.argmax(np.bincount(cc.ravel())[1:]) + 1
+mesh(ndi.binary_fill_holes(br), 'brain', 0.7, 100000)
+
+# 3. 視床(CerebrA 40=右, 91=左)
+for s, i in (('R', 40), ('L', 91)):
+    mesh(lab == i, f'thalamus_{s}', 0.8, 6000)
+    report[f'thalamus_{s}'] = center(lab == i)
+
+# 4. 内包後脚・大脳脚・上放線冠(JHU。FSLライセンスのため別ファイルに分ける)
+ref = ants.image_read(B + 'res-1_T1w.nii.gz')
+j = ants.image_read(f'{W}/jhu/data/atlases/JHU/JHU-ICBM-labels-1mm.nii.gz')
+jw = ants.apply_transforms(ref, j, [f'{W}/data/n2c_1Warp.nii.gz', f'{W}/data/n2c_0GenericAffine.mat'],
+                           interpolator='genericLabel').numpy().round().astype(np.uint8)
+j0 = nib.load(f'{W}/jhu/data/atlases/JHU/JHU-ICBM-labels-1mm.nii.gz')
+J0 = np.asarray(j0.dataobj).astype(int)
+np.save(f'{W}/data/jhu_in_c.npy', jw)
+for n, r, l in (('plic', 19, 20), ('peduncle', 15, 16), ('scr', 25, 26)):
+    for s, i in (('R', r), ('L', l)):
+        mesh(jw == i, f'jhu_{n}_{s}', 0.6, 5000)
+        before = nib.affines.apply_affine(j0.affine, np.argwhere(J0 == i)).mean(0)
+        c = center(jw == i)
+        report[f'jhu_{n}_{s}'] = dict(中心=c, 移動mm=round(float(np.linalg.norm(before - c)), 2),
+                                     体積mm3=[int((J0 == i).sum()), int((jw == i).sum())])
+
+# 5. 皮質脊髄路(HCP1065)
+d = gzip.open(f'{W}/human.tt.gz').read(); o = 0; D = {}
+while o + 20 <= len(d):
+    t, m, n, _, ln = struct.unpack('<5i', d[o:o + 20]); o += 20
+    k = d[o:o + ln].rstrip(b'\0').decode(); o += ln
+    sz = {0: 8, 1: 4, 2: 4, 3: 2, 4: 2, 5: 1}[(t // 10) % 10] * m * n
+    D[k] = d[o:o + sz]; o += sz
+names = open(f'{W}/human.txt').read().split()
+M = np.frombuffer(D['trans_to_mni'], '<f4').reshape(4, 4)
+groups, T, p = {}, D['track'], 0
+for c in np.frombuffer(D['cluster'], '<u2'):
+    s = struct.unpack('<I', T[p:p + 4])[0]
+    a = np.array(struct.unpack('<3i', T[p + 4:p + 16]))
+    q = np.frombuffer(T[p + 16:p + 13 + s], 'i1').astype(int).reshape(-1, 3); p += 13 + s
+    v = np.vstack([a, a + np.cumsum(q, 0)]) / 32.0
+    groups.setdefault(names[c], []).append(nib.affines.apply_affine(M, v))
+
+
+def to_base(P):
+    df = pd.DataFrame({'x': -P[:, 0], 'y': -P[:, 1], 'z': P[:, 2]})  # ANTs は LPS
+    r = ants.apply_transforms_to_points(3, df, [f'{W}/data/a2c_0GenericAffine.mat', f'{W}/data/a2c_1InverseWarp.nii.gz'],
+                                        whichtoinvert=[True, False])
+    return r[['x', 'y', 'z']].values * [-1, -1, 1]
+
+
+for s in 'LR':
+    g = groups[f'ProjectionBrainstem_CorticospinalTract{s}']
+    n = np.cumsum([len(x) for x in g])[:-1]
+    P = np.vstack(g); Q = to_base(P)
+    dd = np.linalg.norm(Q - P, axis=1)
+    sl = [x.astype(np.float32) for x in np.split(Q, n)]
+    nib.streamlines.save(nib.streamlines.Tractogram(sl, affine_to_rasmm=np.eye(4)), f'{OUT}/cst_{s}.trk',
+                         header={'voxel_to_rasmm': AFF.astype('f4'), 'dimensions': np.array(lab.shape, 'i2'),
+                                 'voxel_sizes': np.ones(3, 'f4'), 'voxel_order': b'RAS'})
+    ijk = np.round(nib.affines.apply_affine(np.linalg.inv(AFF), Q)).astype(int)
+    pid = np.repeat(np.arange(len(sl)), [len(x) for x in sl])
+    J = jw[tuple(ijk.T)]
+    hit = lambda i: round(100 * len(np.unique(pid[J == i])) / len(sl), 1)
+    report[f'cst_{s}'] = dict(本数=len(sl), ずれ平均mm=round(float(dd.mean()), 2), ずれ最大mm=round(float(dd.max()), 2),
+                              通る割合=dict(左内包後脚=hit(20), 右内包後脚=hit(19), 左大脳脚=hit(16), 右大脳脚=hit(15),
+                                        左上放線冠=hit(26), 右上放線冠=hit(25)))
+
+pl, th, pa = jw == 20, lab == 91, lab == 78
+report['左内包後脚の白質確率'] = round(float(wm[pl].mean()), 2)
+report['左内包後脚と視床ラベルの重なり%'] = round(100 * float((pl & th).sum() / pl.sum()), 1)
+report['左内包後脚と淡蒼球ラベルの重なり%'] = round(100 * float((pl & pa).sum() / pl.sum()), 1)
+json.dump(report, open(f'{W}/report.json', 'w'), ensure_ascii=False, indent=1)
+print(json.dumps(report, ensure_ascii=False, indent=1))

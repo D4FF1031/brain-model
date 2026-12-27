@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>脳の3D観察(試作 1-A)</title>
+<meta name="claude:search" content="正常な脳の構造を3Dと3断面で観察する学習用ページの試作。脳表面の濃さを変え、視床・内包後脚・皮質脊髄路の表示を切り替え、断面を動かして位置を確かめる。黒い背景に色分けした構造が並ぶ。診断には使わない。">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>脳の3D観察 <small>試作 1-A</small></h1>
+  <p class="notice">学習用。症状の候補であり、診断には使わない</p>
+</header>
+<main>
+  <section id="view">
+    <canvas id="gl"></canvas>
+    <div id="labels" aria-hidden="true"></div>
+    <p id="status" role="status">データを読み込んでいます…</p>
+  </section>
+  <aside>
+    <h2>表示の切り替え</h2>
+    <div class="row" id="layout">
+      <button data-v="multi" aria-pressed="true">3D+3断面</button>
+      <button data-v="render" aria-pressed="false">3Dだけ</button>
+      <button data-v="slices" aria-pressed="false">3断面だけ</button>
+    </div>
+    <h2>3Dの向き</h2>
+    <div class="row" id="views">
+      <button data-a="180" data-e="5">前から</button>
+      <button data-a="0" data-e="5">後ろから</button>
+      <button data-a="90" data-e="5">左から</button>
+      <button data-a="270" data-e="5">右から</button>
+      <button data-a="0" data-e="90">上から</button>
+    </div>
+    <label class="slider">脳表面の濃さ <output id="opOut">15%</output>
+      <input id="op" type="range" min="0" max="100" value="15"></label>
+    <label><input id="cut" type="checkbox"> 3Dの中に軸位断の画像を重ねる</label>
+    <h2>断面の位置</h2>
+    <label class="slider">軸位断(下 ↔ 上) <output id="zOut"></output><input id="z" type="range" min="-70" max="80"></label>
+    <label class="slider">冠状断(後 ↔ 前) <output id="yOut"></output><input id="y" type="range" min="-104" max="74"></label>
+    <label class="slider">矢状断(左 ↔ 右) <output id="xOut"></output><input id="x" type="range" min="-72" max="72"></label>
+    <label><input id="radio" type="checkbox" checked> 放射線科の向き(画面の左=本人の右)</label>
+    <h2>構造</h2>
+    <p class="hint">「位置へ」を押すと、断面がその構造の中心へ移動します。</p>
+    <ul id="list"></ul>
+    <p class="warn">日本語の部位名は、日本解剖学会の用語集との照合がまだです(未確認)。</p>
+    <p class="warn">線維はMRIからの推定で、実物の神経線維そのものではありません。平均脳のため、個人の脳とは形が異なります。</p>
+    <details><summary>データの出典と利用条件</summary><div id="sources"></div></details>
+  </aside>
+</main>
+<script src="vendor/niivue-0.69.0.umd.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

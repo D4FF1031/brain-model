@@ -11,6 +11,7 @@ let centers = {}
 const labelVols = {} // 出典ID → 断面で塗りつぶすラベル画像
 const isPhone = matchMedia('(pointer: coarse)').matches
 let conf
+let funcs // 働き・つながりの一覧
 let dragging = null // 操作中のスライダー
 let pos = [-24, -14, 8] // 表示中の位置 mm(x正=本人の右, y正=前, z正=上)
 
@@ -98,6 +99,8 @@ function paintSlices() {
     const items = regions().filter((s) => s.番号 && s.出典 === src && shown.has(s.id))
       .flatMap((s) => SIDES.filter(sideOn).map((d) => [s.番号[d], s.色]))
     for (const [n, c] of items) add(n, c, 255)
+    // 最大の番号より大きい番号は、色表の最後の色で塗られてしまうため、最後にも透明な空きを置く
+    if (items.length) add(Math.max(...items.map(([n]) => n)) + 1, [0, 0, 0], 0)
     vol.setColormapLabel(cm)
   }
   nv.updateGLVolume()
@@ -159,12 +162,17 @@ async function centerOf(s) {
 function buildList() {
   $('list').innerHTML = conf.分類の順.map((g, i) => `<details${i < 3 ? ' open' : ''}><summary>${g} <output></output></summary>
     <div class="row"><button data-all="${g}">この分類を全部表示</button><button data-none="${g}">全部消す</button></div><ul>` +
-    regions().filter((s) => s.分類 === g).map((s) => `<li><label><input type="checkbox" data-id="${s.id}"><span class="chip" style="background:rgb(${s.色})"></span>${s.名前}${s.種類 === '模式図' ? '【模式図】' : ''}${s.用語 === '未確認' ? '<small class="un">用語未確認</small>' : ''}${s.補足 ? `<small>${s.補足}</small>` : ''}</label>
+    regions().filter((s) => s.分類 === g).map((s) => `<li><label><input type="checkbox" data-id="${s.id}"><span class="chip" style="background:rgb(${s.色})"></span>${s.名前}${s.種類 === '模式図' ? '【模式図】' : ''}${s.用語 === '未確認' ? '<small class="un">用語未確認</small>' : ''}${s.補足 ? `<small>${s.補足}</small>` : ''}</label>${funcLinks(s.id)}
       <button data-solo="${s.id}">これだけ</button><button data-go="${s.id}">位置へ</button></li>`).join('') + '</ul></details>').join('')
   for (const s of regions()) if (!s.初期非表示) shown.add(s.id)
   $('list').addEventListener('change', (e) => { shown[e.target.checked ? 'add' : 'delete'](e.target.dataset.id); apply() })
   $('list').addEventListener('click', async (e) => {
-    const { solo, go, all, none } = e.target.dataset
+    const { solo, go, all, none, func } = e.target.dataset
+    if (func) {
+      const el = $('f_' + func)
+      el.open = true
+      return el.scrollIntoView({ block: 'start' })
+    }
     if (go) return moveTo(await centerOf(conf.構造.find((s) => s.id === go)))
     if (!solo && !all && !none) return
     if (solo) { shown.clear(); shown.add(solo) }
@@ -176,6 +184,36 @@ function buildList() {
     if (!e.target.dataset.s) return
     side = e.target.dataset.s
     for (const b of $('side').children) b.setAttribute('aria-pressed', b === e.target)
+    apply()
+  })
+}
+
+// 部位の行に付ける、関わる働きへの案内
+const funcLinks = (id) => {
+  const f = funcs.働き.filter((w) => w.部位.includes(id))
+  return f.length ? `<p class="fl">働き:${f.map((w) => `<button data-func="${w.id}">${w.名前}</button>`).join('')}</p>` : ''
+}
+
+function buildFunctions() {
+  const refs = (c) => c.文献.map((k) => {
+    const r = funcs.文献[k]
+    return `<a href="${r.URL}" target="_blank" rel="noopener">${r.表示}</a>(${r.種類}${r.確認 === '要旨' ? '。<b>要旨だけ確認</b>' : ''})`
+  }).join('、') + (c.箇所 ? ` ${c.箇所}` : '')
+  $('funcs').innerHTML = funcs.働き.map((w) => `<details id="f_${w.id}"><summary>${w.名前}</summary>
+    <p>${w.ひとこと}</p>
+    <div class="row"><button data-show="${w.id}">関わる部位だけを表示</button></div>
+    <p><b>流れ</b><br>${w.流れ}</p><p class="hint">${w.区画の注意}</p>
+    <details><summary>くわしく(根拠つき)</summary><ul>` +
+    w.内容.map((c) => `<li><p><b class="lv" title="${funcs.確かさ[c.確かさ]}">${c.確かさ} ${funcs.確かさ[c.確かさ]}</b><br>${c.文}</p>${c.限界 ? `<p class="hint">注意:${c.限界}</p>` : ''}<p class="ref">出典:${refs(c)}</p></li>`).join('') +
+    '</ul><p><b>まだわかっていないこと</b></p><ul>' +
+    w.未解明.map((c) => `<li><p>${c.文}</p><p class="ref">出典:${refs(c)}</p></li>`).join('') + '</ul></details></details>').join('')
+  const [y, m, d] = funcs.最終確認日.split('-').map(Number)
+  $('funcDate').textContent = `最終確認日:${y}年${m}月${d}日`
+  $('funcs').addEventListener('click', (e) => {
+    const w = funcs.働き.find((v) => v.id === e.target.dataset.show)
+    if (!w) return
+    shown.clear()
+    for (const id of w.部位) shown.add(id)
     apply()
   })
 }
@@ -226,8 +264,8 @@ function bindControls() {
 }
 
 async function main() {
-  ;[conf, centers] = await Promise.all(['config/structures.json', 'data/centers.json'].map(async (u) => (await fetch(u)).json()))
-  buildList(); buildSources()
+  ;[conf, centers, funcs] = await Promise.all(['config/structures.json', 'data/centers.json', 'config/functions.json'].map(async (u) => (await fetch(u)).json()))
+  buildList(); buildFunctions(); buildSources()
   // 描画の要求が何度来ても、1画面更新につき1回だけ描く
   const draw = nv.drawScene.bind(nv)
   let waiting = false

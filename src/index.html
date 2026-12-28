@@ -41,6 +41,10 @@
     <div class="slider"><label for="y">冠状断(後 ↔ 前) <output id="yOut"></output></label><div><button data-step="y" data-by="-1" aria-label="後ろへ">−</button><input id="y" type="range" min="-104" max="74"><button data-step="y" data-by="1" aria-label="前へ">+</button></div></div>
     <div class="slider"><label for="x">矢状断(左 ↔ 右) <output id="xOut"></output></label><div><button data-step="x" data-by="-1" aria-label="左へ">−</button><input id="x" type="range" min="-72" max="72"><button data-step="x" data-by="1" aria-label="右へ">+</button></div></div>
     <label><input id="radio" type="checkbox" checked> 放射線科の向き(画面の左=本人の右)</label>
+    <h2>働き・つながり</h2>
+    <p class="hint">複数の部位がつながって担う働きです。押すと開きます。</p>
+    <div id="funcs"></div>
+    <p class="hint">論文は主にPubMedで探し、内容を短くまとめ直したものです。◎○△は、根拠の種類をもとにこのアプリの作成時に付けた目安で、論文の評価ではありません。ここにない働きは「まだ調べていない」もので、「働きがない」という意味ではありません。<br><span id="funcDate"></span></p>
     <h2>構造</h2>
     <div class="row" id="side">
       <button data-s="両側" aria-pressed="true">両側</button>

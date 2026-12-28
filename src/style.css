@@ -23,11 +23,14 @@ label{display:block;margin:8px 0}.slider output{float:right;color:#b9c6d2}
 input[type=range]{flex:1;min-width:0;height:36px;margin:0;touch-action:pan-y;cursor:pointer}input[type=checkbox]{width:18px;height:18px;vertical-align:-3px}
 #list ul{list-style:none;margin:0;padding:0}#list summary{font-weight:bold;padding:6px 0}#list summary output{font-weight:normal;font-size:12px;color:#ffe27a;margin-left:6px}#list details{margin-top:4px;border-bottom:1px solid #51606e;font-size:inherit}#list small{display:block;margin-left:42px;font-size:12px;line-height:1.4;color:#a9b4bf}#list small.un{color:#ffd9a0}
 #list li{display:flex;align-items:center;gap:6px;padding:4px 0;border-bottom:1px solid #303942}
-#list label{flex:1;margin:0}#list li button{flex:none;font-size:12px;padding:3px 7px}
+#list label{flex:1;min-width:0;margin:0}#list li button{flex:none;font-size:12px;padding:3px 7px}
 .chip{display:inline-block;width:12px;height:12px;border-radius:3px;margin:0 6px;vertical-align:-1px}
 .hint,.warn{font-size:13px;margin:6px 0;color:#b9c6d2}.warn{color:#ffd9a0}
 details{margin-top:14px;font-size:13px}summary{cursor:pointer;font-size:15px}
 a{color:#8fc1ff}#sources{overflow-wrap:anywhere}
+#funcs>details{margin-top:4px;border-bottom:1px solid #51606e;font-size:14px}#funcs>details>summary{font-weight:bold;padding:6px 0}#funcs p{margin:6px 0}#funcs ul{list-style:none;margin:0;padding:0}#funcs li{padding:4px 0;border-bottom:1px solid #303942}
+#funcs .lv{font-size:12px;color:#ffe27a}#funcs .ref{font-size:12px;color:#a9b4bf;overflow-wrap:anywhere}
+#list li{flex-wrap:wrap}#list .fl{order:9;flex-basis:100%;margin:0 0 2px 42px;font-size:12px;color:#a9b4bf}#list .fl button{font-size:12px;padding:1px 6px;margin:0 4px 2px 0;border-color:#3b4753}
 /* スマホ・縦長: 画像は常に上に固定し、調整欄だけをスクロールする */
 @media(max-width:760px){
   header{padding:4px 10px}h1{font-size:15px}.notice{font-size:12px;padding:1px 8px}

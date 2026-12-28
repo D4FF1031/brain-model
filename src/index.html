@@ -3,19 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>脳の3D観察(試作 1-A 改)</title>
-<meta name="claude:search" content="正常な脳の構造を3Dと3断面で観察する学習用ページの試作。脳表面の濃さを変え、視床・内包後脚・皮質脊髄路の表示を切り替え、断面を動かして位置を確かめる。黒い背景に色分けした構造が並ぶ。診断には使わない。">
+<title>脳の3D観察</title>
+<meta name="claude:search" content="正常な脳の構造を3Dと3断面で観察する学習用ページ。大脳皮質・基底核・視床・内包・小脳など50あまりの部位と皮質脊髄路を日本語名で選び、左右を切り替え、断面を動かして位置を確かめる。黒い背景に色分けした構造が並ぶ。診断には使わない。">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
-  <h1>脳の3D観察 <small>試作 1-A 改</small></h1>
+  <h1>脳の3D観察</h1>
   <p class="notice">学習用。症状の候補であり、診断には使わない</p>
 </header>
 <main>
   <section id="view">
     <canvas id="gl"></canvas>
     <div id="labels" aria-hidden="true"></div>
+    <p id="here"></p>
     <p id="status" role="status">データを読み込んでいます…</p>
   </section>
   <aside>
@@ -41,9 +42,16 @@
     <div class="slider"><label for="x">矢状断(左 ↔ 右) <output id="xOut"></output></label><div><button data-step="x" data-by="-1" aria-label="左へ">−</button><input id="x" type="range" min="-72" max="72"><button data-step="x" data-by="1" aria-label="右へ">+</button></div></div>
     <label><input id="radio" type="checkbox" checked> 放射線科の向き(画面の左=本人の右)</label>
     <h2>構造</h2>
-    <p class="hint">「位置へ」を押すと、断面がその構造の中心へ移動します。</p>
-    <ul id="list"></ul>
-    <p class="warn">日本語の部位名は、日本解剖学会の用語集との照合がまだです(未確認)。</p>
+    <div class="row" id="side">
+      <button data-s="両側" aria-pressed="true">両側</button>
+      <button data-s="左" aria-pressed="false">左だけ</button>
+      <button data-s="右" aria-pressed="false">右だけ</button>
+    </div>
+    <p class="hint">「位置へ」を押すと、断面がその部位の中心へ移動します(「両側」のときは左の部位へ)。</p>
+    <div class="row"><button id="hideAll">すべての部位を消す</button></div>
+    <div id="list"></div>
+    <p class="warn">日本語の部位名は、大学が公開している資料と照合しました。日本解剖学会の用語集とは未照合です。「用語未確認」は、資料で名前を確認できていないものです。</p>
+    <p class="warn">部位の範囲は、右半球で作ったものを左へ反転しているため、左右の形の違いは学べません。</p>
     <p class="warn">線維はMRIからの推定で、実物の神経線維そのものではありません。平均脳のため、個人の脳とは形が異なります。</p>
     <details><summary>データの出典と利用条件</summary><div id="sources"></div></details>
   </aside>

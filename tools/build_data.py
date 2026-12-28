@@ -9,7 +9,7 @@
   jhu/data/atlases/JHU/JHU-ICBM-labels-1mm.nii.gz
 座標はすべて RAS(x が正 = 本人の右)。
 """
-import gzip, json, os, struct, sys
+import gzip, json, os, shutil, struct, sys
 import ants, nibabel as nib, numpy as np, pandas as pd
 from scipy import ndimage as ndi
 from skimage import measure
@@ -80,12 +80,7 @@ def save_labels(vol, name):
 
 save_labels(lab, 'labels_cerebra')
 
-# 3. 視床(CerebrA 40=右, 91=左)
-for s, i in (('R', 40), ('L', 91)):
-    mesh(lab == i, f'thalamus_{s}', 0.8, 6000)
-    report[f'thalamus_{s}'] = center(lab == i)
-
-# 4. 内包後脚・大脳脚・上放線冠(JHU。FSLライセンスのため別ファイルに分ける)
+# 3. 白質ラベル(JHU。FSLライセンスのため別ファイルに分ける)
 ref = ants.image_read(B + 'res-1_T1w.nii.gz')
 j = ants.image_read(f'{W}/jhu/data/atlases/JHU/JHU-ICBM-labels-1mm.nii.gz')
 jw = ants.apply_transforms(ref, j, [f'{W}/data/n2c_1Warp.nii.gz', f'{W}/data/n2c_0GenericAffine.mat'],
@@ -94,13 +89,29 @@ save_labels(jw, 'jhu_labels')
 j0 = nib.load(f'{W}/jhu/data/atlases/JHU/JHU-ICBM-labels-1mm.nii.gz')
 J0 = np.asarray(j0.dataobj).astype(int)
 np.save(f'{W}/data/jhu_in_c.npy', jw)
-for n, r, l in (('plic', 19, 20), ('peduncle', 15, 16), ('scr', 25, 26)):
-    for s, i in (('R', r), ('L', l)):
-        mesh(jw == i, f'jhu_{n}_{s}', 0.6, 5000)
+for i in range(1, 51):
+    if (jw == i).any():
         before = nib.affines.apply_affine(j0.affine, np.argwhere(J0 == i)).mean(0)
         c = center(jw == i)
-        report[f'jhu_{n}_{s}'] = dict(中心=c, 移動mm=round(float(np.linalg.norm(before - c)), 2),
-                                     体積mm3=[int((J0 == i).sum()), int((jw == i).sum())])
+        report[f'jhu_{i}'] = dict(中心=c, 移動mm=round(float(np.linalg.norm(before - c)), 2),
+                                  体積mm3=[int((J0 == i).sum()), int((jw == i).sum())])
+
+# 4. 各部位の立体と中心(部位の一覧は src/config/structures.json の「番号」)
+conf = json.load(open(os.path.join(OUT, '..', 'config', 'structures.json')))
+shutil.rmtree(f'{OUT}/m', ignore_errors=True); os.makedirs(f'{OUT}/m')
+centers = {}
+for s in conf['構造']:
+    for side, n in s.get('番号', {}).items():
+        m = (lab if s['出典'] == 'CerebrA' else jw) == n
+        k = f"{s['id']}_{'R' if side == '右' else 'L'}"
+        size = int(m.sum())
+        mesh(m, f'm/{k}', 0.5 if size < 1500 else 0.7, int(np.clip(size * 0.5, 1200, 5000)))
+        # 「位置へ」で移動する先。曲がった部位でも外れないよう、縁ではなく内側の点のうち、重心に最も近いものにする
+        inner = next(e for e in (ndi.binary_erosion(m, np.ones((3, 3, 3))), ndi.binary_erosion(m), m) if e.any())
+        xyz = nib.affines.apply_affine(AFF, np.argwhere(inner))
+        centers[k] = xyz[np.linalg.norm(xyz - center(m), axis=1).argmin()].tolist()
+        assert (centers[k][0] > 0) == (side == '右') or abs(centers[k][0]) <= 1, k  # 左右の取り違えを止める
+json.dump(centers, open(f'{OUT}/centers.json', 'w'))
 
 # 5. 皮質脊髄路(HCP1065)
 d = gzip.open(f'{W}/human.tt.gz').read(); o = 0; D = {}

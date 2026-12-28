@@ -1,8 +1,13 @@
 'use strict'
-const { Niivue, SLICE_TYPE, MULTIPLANAR_TYPE, SHOW_RENDER } = niivue
+const { Niivue, NVMesh, SLICE_TYPE, MULTIPLANAR_TYPE, SHOW_RENDER } = niivue
 const $ = (id) => document.getElementById(id)
 const status = $('status')
-const meshes = {} // 構造ID → NiiVueのメッシュ
+const SIDES = ['左', '右']
+const meshes = {} // 「構造ID_L / _R」→ 読み込みずみの立体
+const loading = {} // 読み込み中の立体
+const shown = new Set() // チェックが入っている構造ID
+let side = '両側' // 両側 / 左 / 右
+let centers = {}
 const labelVols = {} // 出典ID → 断面で塗りつぶすラベル画像
 const isPhone = matchMedia('(pointer: coarse)').matches
 let conf
@@ -34,6 +39,7 @@ function showPos() {
   $('xOut').value = x === 0 ? '正中' : `${x < 0 ? '左' : '右'} ${Math.abs(x)}mm`
   $('yOut').value = `${y}mm`
   $('zOut').value = `${z}mm`
+  if (Object.keys(labelVols).length) $('here').textContent = '十字の位置:' + namesAt()
 }
 
 function moveTo(p) {
@@ -79,58 +85,105 @@ function drawLabels() {
   if (box.dataset.h !== h) { box.innerHTML = h; box.dataset.h = h }
 }
 
+const key = (s, d) => `${s.id}_${d === '左' ? 'L' : 'R'}`
+const sideOn = (d) => side === '両側' || side === d
+const regions = () => conf.構造.filter((s) => !s.透明度操作)
+
 // 表示中の部位だけ、断面で塗りつぶす
 function paintSlices() {
   for (const [src, vol] of Object.entries(labelVols)) {
-    const cm = { R: [0], G: [0], B: [0], A: [0], I: [0] }
+    // NiiVue は色表の先頭2つを隣の色にずらすため、先頭に空き(-4〜0)を置く。ないと番号1と背景の色が狂う
+    const cm = { R: [0, 0], G: [0, 0], B: [0, 0], A: [0, 0], I: [-4, 0] }
     const add = (i, c, a) => { cm.I.push(i); cm.R.push(c[0]); cm.G.push(c[1]); cm.B.push(c[2]); cm.A.push(a) }
-    for (const s of conf.構造) {
-      if (s.断面ラベル?.画像 === src && meshes[s.id].visible) add(s.断面ラベル.番号, s.色, 255)
-    }
-    add(255, [0, 0, 0], 0)
+    const items = regions().filter((s) => s.番号 && s.出典 === src && shown.has(s.id))
+      .flatMap((s) => SIDES.filter(sideOn).map((d) => [s.番号[d], s.色]))
+    for (const [n, c] of items) add(n, c, 255)
     vol.setColormapLabel(cm)
   }
   nv.updateGLVolume()
 }
 
-function setVisible(ids, on) {
-  for (const id of ids) {
-    meshes[id].visible = on
-    document.querySelector(`#list input[data-id="${id}"]`).checked = on
-  }
+// 立体は、初めて表示するときに読み込む
+function load(s, d) {
+  const k = key(s, d)
+  return (loading[k] ??= (async () => {
+    const m = await NVMesh.loadFromUrl({ url: s.ファイル?.[d] ?? `data/m/${k}.mz3`, gl: nv.gl, rgba255: [...s.色, 255], opacity: 1, visible: false })
+    if (s.線維) {
+      m.rgba255 = new Uint8Array([...s.色, 255])
+      m.fiberColor = 'Fixed'
+      m.fiberRadius = 0.35
+      m.updateMesh(nv.gl)
+    }
+    meshes[k] = m
+    nv.meshes.splice(nv.meshes.length - 1, 0, m) // 脳表面は半透明なので、つねに最後に描く
+  })().catch((e) => { delete loading[k]; throw e }))
 }
 
-function centerOf(m) {
-  const p = m.pts; const s = [0, 0, 0]
-  for (let i = 0; i < p.length; i++) s[i % 3] += p[i]
-  return s.map((v) => (v * 3) / p.length)
+// チェックと左右の選択を、画面(一覧・断面・3D)に反映する
+async function apply() {
+  for (const s of regions()) document.querySelector(`#list input[data-id="${s.id}"]`).checked = shown.has(s.id)
+  for (const g of document.querySelectorAll('#list details')) {
+    const n = g.querySelectorAll('input:checked').length
+    g.querySelector('output').value = n ? `${n}件表示中` : ''
+  }
+  paintSlices()
+  const need = regions().filter((s) => shown.has(s.id)).flatMap((s) => SIDES.filter(sideOn).map((d) => [s, d]))
+  if (need.some(([s, d]) => !meshes[key(s, d)])) status.textContent = '部位を読み込んでいます…'
+  const res = await Promise.allSettled(need.map(([s, d]) => load(s, d)))
+  // 読み込みの間に選択が変わっていることがあるので、いまの選択で決め直す
+  for (const s of regions()) for (const d of SIDES) if (meshes[key(s, d)]) meshes[key(s, d)].visible = shown.has(s.id) && sideOn(d)
+  status.textContent = res.some((x) => x.status === 'rejected') ? '一部の部位を読み込めませんでした。通信を確認して、もう一度チェックを入れてください。' : ''
+  nv.drawScene()
+}
+
+// 十字の位置にある部位の名前
+function namesAt() {
+  const out = []
+  for (const [src, vol] of Object.entries(labelVols)) {
+    const [i, j, k] = vol.mm2vox(pos)
+    const n = vol.getValue(i, j, k)
+    for (const s of regions()) for (const d of SIDES) if (n && s.出典 === src && s.番号?.[d] === n) out.push(`${d} ${s.名前}`)
+  }
+  return out.join(' / ') || '(部位の割り当てなし)'
+}
+
+async function centerOf(s) {
+  const d = side === '右' ? '右' : '左'
+  if (centers[key(s, d)]) return centers[key(s, d)]
+  await load(s, d)
+  const p = meshes[key(s, d)].pts; const c = [0, 0, 0]
+  for (let i = 0; i < p.length; i++) c[i % 3] += p[i]
+  return c.map((v) => (v * 3) / p.length)
 }
 
 function buildList() {
-  for (const s of conf.構造) {
-    if (s.透明度操作) continue
-    const li = document.createElement('li')
-    li.innerHTML = `<label><input type="checkbox" data-id="${s.id}"><span class="chip" style="background:rgb(${s.色})"></span>${s.側}${s.名前}${s.種類 === '模式図' ? '【模式図】' : ''}</label>
-      <button data-solo="${s.id}">これだけ</button><button data-go="${s.id}">位置へ</button>`
-    li.querySelector('input').checked = !s.初期非表示
-    $('list').append(li)
-  }
-  $('list').addEventListener('change', (e) => { setVisible([e.target.dataset.id], e.target.checked); paintSlices() })
-  $('list').addEventListener('click', (e) => {
-    const { solo, go } = e.target.dataset
-    if (solo) {
-      setVisible(conf.構造.filter((s) => !s.透明度操作).map((s) => s.id), false)
-      setVisible([solo], true)
-      paintSlices()
-    }
-    if (go) moveTo(centerOf(meshes[go]))
+  $('list').innerHTML = conf.分類の順.map((g, i) => `<details${i < 3 ? ' open' : ''}><summary>${g} <output></output></summary>
+    <div class="row"><button data-all="${g}">この分類を全部表示</button><button data-none="${g}">全部消す</button></div><ul>` +
+    regions().filter((s) => s.分類 === g).map((s) => `<li><label><input type="checkbox" data-id="${s.id}"><span class="chip" style="background:rgb(${s.色})"></span>${s.名前}${s.種類 === '模式図' ? '【模式図】' : ''}${s.用語 === '未確認' ? '<small class="un">用語未確認</small>' : ''}${s.補足 ? `<small>${s.補足}</small>` : ''}</label>
+      <button data-solo="${s.id}">これだけ</button><button data-go="${s.id}">位置へ</button></li>`).join('') + '</ul></details>').join('')
+  for (const s of regions()) if (!s.初期非表示) shown.add(s.id)
+  $('list').addEventListener('change', (e) => { shown[e.target.checked ? 'add' : 'delete'](e.target.dataset.id); apply() })
+  $('list').addEventListener('click', async (e) => {
+    const { solo, go, all, none } = e.target.dataset
+    if (go) return moveTo(await centerOf(conf.構造.find((s) => s.id === go)))
+    if (!solo && !all && !none) return
+    if (solo) { shown.clear(); shown.add(solo) }
+    for (const s of regions()) if (s.分類 === (all ?? none)) shown[all ? 'add' : 'delete'](s.id)
+    apply()
+  })
+  $('hideAll').addEventListener('click', () => { shown.clear(); apply() })
+  $('side').addEventListener('click', (e) => {
+    if (!e.target.dataset.s) return
+    side = e.target.dataset.s
+    for (const b of $('side').children) b.setAttribute('aria-pressed', b === e.target)
+    apply()
   })
 }
 
 function buildSources() {
   $('sources').innerHTML = Object.entries(conf.出典).map(([k, s]) => {
     const used = [...new Set(conf.構造.filter((c) => c.出典 === k).map((c) => c.名前))].join('、')
-    return `<p><b>${s.名称}</b><br>使用箇所:${k === 'MNI' ? '断面の画像、' : ''}${used}<br>${s.文献}<br>条件:${s.条件}${s.注意 ? `<br>注意:${s.注意}` : ''}<br>
+    return `<p><b>${s.名称}</b><br>使用箇所:${k === 'MNI' ? '断面の画像、脳表面' : k === 'CerebrA' ? '下の2つ以外の部位すべて' : used}<br>${s.文献}<br>条件:${s.条件}${s.注意 ? `<br>注意:${s.注意}` : ''}<br>
       <a href="${s.URL}" target="_blank" rel="noopener">配布元(英語)</a>${s.条件ファイル ? ` / <a href="${s.条件ファイル}" target="_blank">条件の原文(英語)</a>` : ''}</p>`
   }).join('') + '<p>表示部品:NiiVue 0.69.0(BSD 2-Clause) <a href="vendor/niivue-LICENSE.txt" target="_blank">条件の原文(英語)</a></p>'
 }
@@ -173,7 +226,7 @@ function bindControls() {
 }
 
 async function main() {
-  conf = await (await fetch('config/structures.json')).json()
+  ;[conf, centers] = await Promise.all(['config/structures.json', 'data/centers.json'].map(async (u) => (await fetch(u)).json()))
   buildList(); buildSources()
   // 描画の要求が何度来ても、1画面更新につき1回だけ描く
   const draw = nv.drawScene.bind(nv)
@@ -198,23 +251,14 @@ async function main() {
   const srcs = Object.entries(conf.ラベル画像)
   await nv.loadVolumes([{ url: 'data/t1.nii.gz', colormap: 'gray', cal_min: 0, cal_max: 290 }, ...srcs.map(([, url]) => ({ url, opacity: 0.55 }))])
   srcs.forEach(([k], i) => { labelVols[k] = nv.volumes[i + 1] })
-  // 脳表面は半透明なので最後に描く
-  const order = [...conf.構造].sort((a, b) => !!a.透明度操作 - !!b.透明度操作)
-  await nv.loadMeshes(order.map((s) => ({ url: (isPhone && s.軽量ファイル) || s.ファイル, rgba255: [...s.色, 255], opacity: s.透明度操作 ? 0.15 : 1, visible: !s.初期非表示 })))
-  order.forEach((s, i) => {
-    const m = (meshes[s.id] = nv.meshes[i])
-    if (!s.線維) return
-    m.rgba255 = new Uint8Array([...s.色, 255])
-    m.fiberColor = 'Fixed'
-    m.fiberRadius = 0.35
-    m.updateMesh(nv.gl)
-  })
+  const b = conf.構造.find((s) => s.透明度操作)
+  await nv.loadMeshes([{ url: (isPhone && b.軽量ファイル) || b.ファイル, rgba255: [...b.色, 255], opacity: 0.15 }])
+  meshes.brain = nv.meshes[0]
   nv.setSliceType(SLICE_TYPE.MULTIPLANAR)
   nv.setRenderAzimuthElevation(150, 15)
   bindControls()
-  paintSlices()
   moveTo(pos)
-  status.textContent = ''
+  await apply()
   window.appReady = true
 }
 window.nv = nv

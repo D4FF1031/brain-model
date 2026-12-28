@@ -7,6 +7,7 @@ const meshes = {} // 「構造ID_L / _R」→ 読み込みずみの立体
 const loading = {} // 読み込み中の立体
 const shown = new Set() // チェックが入っている構造ID
 let side = '両側' // 両側 / 左 / 右
+let mode = 'view' // view=観察 / lesion=病巣を塗る
 let centers = {}
 const labelVols = {} // 出典ID → 断面で塗りつぶすラベル画像
 const isPhone = matchMedia('(pointer: coarse)').matches
@@ -30,6 +31,7 @@ const nv = new Niivue({
   multiplanarLayout: MULTIPLANAR_TYPE.GRID,
   sagittalNoseLeft: true,
   forceDevicePixelRatio: isPhone ? Math.min(devicePixelRatio, 1.5) : 0, // スマホは解像度を抑えて軽くする
+  smoothDrawing: 0, // 塗った範囲を1mm単位のまま見せる
   logLevel: 'error'
 })
 
@@ -92,11 +94,12 @@ const regions = () => conf.構造.filter((s) => !s.透明度操作)
 
 // 表示中の部位だけ、断面で塗りつぶす
 function paintSlices() {
+  const hide = mode === 'lesion' && !$('ovl').checked
   for (const [src, vol] of Object.entries(labelVols)) {
     // NiiVue は色表の先頭2つを隣の色にずらすため、先頭に空き(-4〜0)を置く。ないと番号1と背景の色が狂う
     const cm = { R: [0, 0], G: [0, 0], B: [0, 0], A: [0, 0], I: [-4, 0] }
     const add = (i, c, a) => { cm.I.push(i); cm.R.push(c[0]); cm.G.push(c[1]); cm.B.push(c[2]); cm.A.push(a) }
-    const items = regions().filter((s) => s.番号 && s.出典 === src && shown.has(s.id))
+    const items = hide ? [] : regions().filter((s) => s.番号 && s.出典 === src && shown.has(s.id))
       .flatMap((s) => SIDES.filter(sideOn).map((d) => [s.番号[d], s.色]))
     for (const [n, c] of items) add(n, c, 255)
     // 最大の番号より大きい番号は、色表の最後の色で塗られてしまうため、最後にも透明な空きを置く
@@ -168,11 +171,7 @@ function buildList() {
   $('list').addEventListener('change', (e) => { shown[e.target.checked ? 'add' : 'delete'](e.target.dataset.id); apply() })
   $('list').addEventListener('click', async (e) => {
     const { solo, go, all, none, func } = e.target.dataset
-    if (func) {
-      const el = $('f_' + func)
-      el.open = true
-      return el.scrollIntoView({ block: 'start' })
-    }
+    if (func) return openFunction(func)
     if (go) return moveTo(await centerOf(conf.構造.find((s) => s.id === go)))
     if (!solo && !all && !none) return
     if (solo) { shown.clear(); shown.add(solo) }
@@ -192,6 +191,12 @@ function buildList() {
 const funcLinks = (id) => {
   const f = funcs.働き.filter((w) => w.部位.includes(id))
   return f.length ? `<p class="fl">働き:${f.map((w) => `<button data-func="${w.id}">${w.名前}</button>`).join('')}</p>` : ''
+}
+
+function openFunction(id) {
+  const el = $('f_' + id)
+  el.open = true
+  el.scrollIntoView({ block: 'start' })
 }
 
 function buildFunctions() {
@@ -278,7 +283,7 @@ async function main() {
   const drawMesh = nv.drawMesh3D.bind(nv)
   nv.drawMesh3D = (depth, alpha, m, mm, nm, is2D) => {
     const all = nv.meshes
-    if (is2D) nv.meshes = all.filter((x) => x.offsetPt0)
+    if (is2D) nv.meshes = mode === 'lesion' && !$('ovl').checked ? [] : all.filter((x) => x.offsetPt0)
     try { drawMesh(depth, alpha, m, mm, nm, is2D) } finally { nv.meshes = all }
   }
   // 「断面を重ねる」がオフの間は、3D側の画像の計算を省く(重い処理のため)
@@ -297,6 +302,7 @@ async function main() {
   bindControls()
   moveTo(pos)
   await apply()
+  await initLesion()
   window.appReady = true
 }
 window.nv = nv

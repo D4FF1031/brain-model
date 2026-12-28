@@ -42,6 +42,8 @@ symptom-tables/
 *.bmp
 *.docx
 *.png
+# アプリから書き出した病巣
+病巣_*.json
 # 例外:偽物とわかるダミーの表と、アプリの画面・位置確認の画像だけ
 !data/sample/ダミー_*.csv
 !docs/images/*.png

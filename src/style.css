@@ -1,6 +1,6 @@
 *{box-sizing:border-box}
 body{margin:0;font:16px/1.6 "Yu Gothic UI","Meiryo","Noto Sans JP",sans-serif;background:#14181d;color:#e9edf1;height:100dvh;display:flex;flex-direction:column}
-header{display:flex;flex-wrap:wrap;gap:4px 24px;align-items:center;padding:8px 16px;background:#1d232a}
+header{flex:none;display:flex;flex-wrap:wrap;gap:4px 24px;align-items:center;padding:8px 16px;background:#1d232a}
 h1{font-size:18px;margin:0}h1 small{font-weight:normal;color:#a9b4bf}
 .notice{margin:0;padding:2px 10px;background:#ffd95c;color:#222;font-weight:bold;border-radius:4px;font-size:14px}
 main{flex:1;display:flex;min-height:0}
@@ -18,7 +18,8 @@ button{font:inherit;font-size:14px;padding:5px 10px;border:1px solid #51606e;bor
 button[aria-pressed=true]{background:#2f6fc4;border-color:#2f6fc4}
 button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid #ffd95c;outline-offset:2px}
 label{display:block;margin:8px 0}.slider output{float:right;color:#b9c6d2}
-input[type=range]{width:100%;height:24px}input[type=checkbox]{width:18px;height:18px;vertical-align:-3px}
+.slider{margin:10px 0}.slider label{margin:0}.slider div{display:flex;align-items:center;gap:8px}.slider button{flex:none;width:40px;height:36px;padding:0;font-size:18px}
+input[type=range]{flex:1;min-width:0;height:36px;margin:0;touch-action:pan-y;cursor:pointer}input[type=checkbox]{width:18px;height:18px;vertical-align:-3px}
 #list{list-style:none;margin:0;padding:0}
 #list li{display:flex;align-items:center;gap:6px;padding:4px 0;border-bottom:1px solid #303942}
 #list label{flex:1;margin:0}#list button{font-size:12px;padding:3px 7px}
@@ -26,7 +27,10 @@ input[type=range]{width:100%;height:24px}input[type=checkbox]{width:18px;height:
 .hint,.warn{font-size:13px;margin:6px 0;color:#b9c6d2}.warn{color:#ffd9a0}
 details{margin-top:14px;font-size:13px}summary{cursor:pointer;font-size:15px}
 a{color:#8fc1ff}#sources{overflow-wrap:anywhere}
+/* スマホ・縦長: 画像は常に上に固定し、調整欄だけをスクロールする */
 @media(max-width:760px){
-  body{height:auto}main{flex-direction:column}
-  #view{flex:none;height:62dvh}aside{width:auto}
+  header{padding:4px 10px}h1{font-size:15px}.notice{font-size:12px;padding:1px 8px}
+  main{flex-direction:column}
+  #view{flex:none;height:50dvh}
+  aside{width:auto;flex:1;min-height:0;overscroll-behavior:contain;border-top:1px solid #51606e}
 }

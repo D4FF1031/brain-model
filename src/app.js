@@ -3,7 +3,10 @@ const { Niivue, SLICE_TYPE, MULTIPLANAR_TYPE, SHOW_RENDER } = niivue
 const $ = (id) => document.getElementById(id)
 const status = $('status')
 const meshes = {} // 構造ID → NiiVueのメッシュ
+const labelVols = {} // 出典ID → 断面で塗りつぶすラベル画像
+const isPhone = matchMedia('(pointer: coarse)').matches
 let conf
+let dragging = null // 操作中のスライダー
 let pos = [-24, -14, 8] // 表示中の位置 mm(x正=本人の右, y正=前, z正=上)
 
 const nv = new Niivue({
@@ -20,12 +23,14 @@ const nv = new Niivue({
   multiplanarShowRender: SHOW_RENDER.ALWAYS,
   multiplanarLayout: MULTIPLANAR_TYPE.GRID,
   sagittalNoseLeft: true,
+  forceDevicePixelRatio: isPhone ? Math.min(devicePixelRatio, 1.5) : 0, // スマホは解像度を抑えて軽くする
   logLevel: 'error'
 })
 
 function showPos() {
   const [x, y, z] = pos.map(Math.round)
-  $('x').value = x; $('y').value = y; $('z').value = z
+  // 操作中のつまみには値を書き戻さない(ドラッグの邪魔になるため)
+  for (const [k, v] of [['x', x], ['y', y], ['z', z]]) if (dragging !== $(k)) $(k).value = v
   $('xOut').value = x === 0 ? '正中' : `${x < 0 ? '左' : '右'} ${Math.abs(x)}mm`
   $('yOut').value = `${y}mm`
   $('zOut').value = `${z}mm`
@@ -74,12 +79,25 @@ function drawLabels() {
   if (box.dataset.h !== h) { box.innerHTML = h; box.dataset.h = h }
 }
 
-function setVisible(id, on) {
-  const m = meshes[id]
-  if (!m) return
-  nv.setMeshProperty(m.id, 'visible', on)
-  const c = document.querySelector(`#list input[data-id="${id}"]`)
-  if (c) c.checked = on
+// 表示中の部位だけ、断面で塗りつぶす
+function paintSlices() {
+  for (const [src, vol] of Object.entries(labelVols)) {
+    const cm = { R: [0], G: [0], B: [0], A: [0], I: [0] }
+    const add = (i, c, a) => { cm.I.push(i); cm.R.push(c[0]); cm.G.push(c[1]); cm.B.push(c[2]); cm.A.push(a) }
+    for (const s of conf.構造) {
+      if (s.断面ラベル?.画像 === src && meshes[s.id].visible) add(s.断面ラベル.番号, s.色, 255)
+    }
+    add(255, [0, 0, 0], 0)
+    vol.setColormapLabel(cm)
+  }
+  nv.updateGLVolume()
+}
+
+function setVisible(ids, on) {
+  for (const id of ids) {
+    meshes[id].visible = on
+    document.querySelector(`#list input[data-id="${id}"]`).checked = on
+  }
 }
 
 function centerOf(m) {
@@ -97,10 +115,14 @@ function buildList() {
     li.querySelector('input').checked = !s.初期非表示
     $('list').append(li)
   }
-  $('list').addEventListener('change', (e) => setVisible(e.target.dataset.id, e.target.checked))
+  $('list').addEventListener('change', (e) => { setVisible([e.target.dataset.id], e.target.checked); paintSlices() })
   $('list').addEventListener('click', (e) => {
     const { solo, go } = e.target.dataset
-    if (solo) for (const s of conf.構造) if (!s.透明度操作) setVisible(s.id, s.id === solo)
+    if (solo) {
+      setVisible(conf.構造.filter((s) => !s.透明度操作).map((s) => s.id), false)
+      setVisible([solo], true)
+      paintSlices()
+    }
     if (go) moveTo(centerOf(meshes[go]))
   })
 }
@@ -127,37 +149,70 @@ function bindControls() {
   $('op').addEventListener('input', () => {
     $('opOut').value = $('op').value + '%'
     const m = meshes.brain
-    nv.setMeshProperty(m.id, 'visible', +$('op').value > 0)
-    nv.setMeshProperty(m.id, 'opacity', $('op').value / 100)
+    // 値だけを変えて描き直す(setMeshProperty は毎回全データを作り直すので使わない)
+    m.visible = +$('op').value > 0
+    m.opacity = $('op').value / 100
+    nv.drawScene()
   })
   $('cut').addEventListener('change', () => { updateCut(); nv.drawScene() })
   $('radio').addEventListener('change', (e) => nv.setRadiologicalConvention(e.target.checked))
   ;['x', 'y', 'z'].forEach((k, i) => $(k).addEventListener('input', () => {
     const p = [...pos]; p[i] = +$(k).value; moveTo(p)
   }))
+  for (const el of document.querySelectorAll('input[type=range]')) {
+    el.addEventListener('pointerdown', () => { dragging = el })
+    for (const ev of ['pointerup', 'pointercancel', 'blur']) el.addEventListener(ev, () => { dragging = null })
+  }
+  // −/+ ボタン(1mmずつ。濃さは5%ずつ)
+  document.querySelector('aside').addEventListener('click', (e) => {
+    const { step, by } = e.target.dataset
+    if (!step) return
+    $(step).value = +$(step).value + +by
+    $(step).dispatchEvent(new Event('input'))
+  })
 }
 
 async function main() {
   conf = await (await fetch('config/structures.json')).json()
   buildList(); buildSources()
+  // 描画の要求が何度来ても、1画面更新につき1回だけ描く
   const draw = nv.drawScene.bind(nv)
-  nv.drawScene = (...a) => { const r = draw(...a); drawLabels(); return r }
+  let waiting = false
+  nv.drawScene = () => {
+    if (waiting) return
+    waiting = true
+    requestAnimationFrame(() => { waiting = false; draw(); drawLabels() })
+  }
+  // 断面では線維だけを描く(部位はラベル画像で塗りつぶすため、殻の切り口は描かない)
+  const drawMesh = nv.drawMesh3D.bind(nv)
+  nv.drawMesh3D = (depth, alpha, m, mm, nm, is2D) => {
+    const all = nv.meshes
+    if (is2D) nv.meshes = all.filter((x) => x.offsetPt0)
+    try { drawMesh(depth, alpha, m, mm, nm, is2D) } finally { nv.meshes = all }
+  }
+  // 「断面を重ねる」がオフの間は、3D側の画像の計算を省く(重い処理のため)
+  const drawVol = nv.drawImage3D.bind(nv)
+  nv.drawImage3D = (...a) => { if ($('cut').checked) drawVol(...a) }
   nv.onLocationChange = (d) => { pos = [...d.mm].slice(0, 3); showPos(); if ($('cut').checked) updateCut() }
   await nv.attachTo('gl')
-  await nv.loadVolumes([{ url: 'data/t1.nii.gz', colormap: 'gray', cal_min: 0, cal_max: 290 }])
+  const srcs = Object.entries(conf.ラベル画像)
+  await nv.loadVolumes([{ url: 'data/t1.nii.gz', colormap: 'gray', cal_min: 0, cal_max: 290 }, ...srcs.map(([, url]) => ({ url, opacity: 0.55 }))])
+  srcs.forEach(([k], i) => { labelVols[k] = nv.volumes[i + 1] })
   // 脳表面は半透明なので最後に描く
   const order = [...conf.構造].sort((a, b) => !!a.透明度操作 - !!b.透明度操作)
-  await nv.loadMeshes(order.map((s) => ({ url: s.ファイル, rgba255: [...s.色, 255], opacity: s.透明度操作 ? 0.15 : 1, visible: !s.初期非表示 })))
+  await nv.loadMeshes(order.map((s) => ({ url: (isPhone && s.軽量ファイル) || s.ファイル, rgba255: [...s.色, 255], opacity: s.透明度操作 ? 0.15 : 1, visible: !s.初期非表示 })))
   order.forEach((s, i) => {
     const m = (meshes[s.id] = nv.meshes[i])
     if (!s.線維) return
-    nv.setMeshProperty(m.id, 'rgba255', [...s.色, 255])
-    nv.setMeshProperty(m.id, 'fiberColor', 'Fixed')
-    nv.setMeshProperty(m.id, 'fiberRadius', 0.35)
+    m.rgba255 = new Uint8Array([...s.色, 255])
+    m.fiberColor = 'Fixed'
+    m.fiberRadius = 0.35
+    m.updateMesh(nv.gl)
   })
   nv.setSliceType(SLICE_TYPE.MULTIPLANAR)
   nv.setRenderAzimuthElevation(150, 15)
   bindControls()
+  paintSlices()
   moveTo(pos)
   status.textContent = ''
   window.appReady = true

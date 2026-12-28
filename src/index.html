@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>脳の3D観察(試作 1-A)</title>
+<title>脳の3D観察(試作 1-A 改)</title>
 <meta name="claude:search" content="正常な脳の構造を3Dと3断面で観察する学習用ページの試作。脳表面の濃さを変え、視床・内包後脚・皮質脊髄路の表示を切り替え、断面を動かして位置を確かめる。黒い背景に色分けした構造が並ぶ。診断には使わない。">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
-  <h1>脳の3D観察 <small>試作 1-A</small></h1>
+  <h1>脳の3D観察 <small>試作 1-A 改</small></h1>
   <p class="notice">学習用。症状の候補であり、診断には使わない</p>
 </header>
 <main>
@@ -33,13 +33,12 @@
       <button data-a="270" data-e="5">右から</button>
       <button data-a="0" data-e="90">上から</button>
     </div>
-    <label class="slider">脳表面の濃さ <output id="opOut">15%</output>
-      <input id="op" type="range" min="0" max="100" value="15"></label>
+    <div class="slider"><label for="op">脳表面の濃さ <output id="opOut">15%</output></label><div><button data-step="op" data-by="-5" aria-label="薄く">−</button><input id="op" type="range" min="0" max="100" value="15"><button data-step="op" data-by="5" aria-label="濃く">+</button></div></div>
     <label><input id="cut" type="checkbox"> 3Dの中に軸位断の画像を重ねる</label>
     <h2>断面の位置</h2>
-    <label class="slider">軸位断(下 ↔ 上) <output id="zOut"></output><input id="z" type="range" min="-70" max="80"></label>
-    <label class="slider">冠状断(後 ↔ 前) <output id="yOut"></output><input id="y" type="range" min="-104" max="74"></label>
-    <label class="slider">矢状断(左 ↔ 右) <output id="xOut"></output><input id="x" type="range" min="-72" max="72"></label>
+    <div class="slider"><label for="z">軸位断(下 ↔ 上) <output id="zOut"></output></label><div><button data-step="z" data-by="-1" aria-label="下へ">−</button><input id="z" type="range" min="-70" max="80"><button data-step="z" data-by="1" aria-label="上へ">+</button></div></div>
+    <div class="slider"><label for="y">冠状断(後 ↔ 前) <output id="yOut"></output></label><div><button data-step="y" data-by="-1" aria-label="後ろへ">−</button><input id="y" type="range" min="-104" max="74"><button data-step="y" data-by="1" aria-label="前へ">+</button></div></div>
+    <div class="slider"><label for="x">矢状断(左 ↔ 右) <output id="xOut"></output></label><div><button data-step="x" data-by="-1" aria-label="左へ">−</button><input id="x" type="range" min="-72" max="72"><button data-step="x" data-by="1" aria-label="右へ">+</button></div></div>
     <label><input id="radio" type="checkbox" checked> 放射線科の向き(画面の左=本人の右)</label>
     <h2>構造</h2>
     <p class="hint">「位置へ」を押すと、断面がその構造の中心へ移動します。</p>

@@ -65,7 +65,20 @@ wm = nib.load(B + 'res-1_label-WM_probseg.nii.gz').get_fdata()
 br = ((gm + wm) > 0.5) & mask
 cc, _ = ndi.label(br)
 br = cc == np.argmax(np.bincount(cc.ravel())[1:]) + 1
-mesh(ndi.binary_fill_holes(br), 'brain', 0.7, 100000)
+br = ndi.binary_fill_holes(br)
+mesh(br, 'brain', 0.7, 100000)
+mesh(br, 'brain_lite', 0.9, 35000)  # スマホ用
+
+
+
+def save_labels(vol, name):
+    """断面で塗りつぶすための部位番号の画像"""
+    im = nib.Nifti1Image(vol.astype(np.uint8), AFF)
+    im.set_sform(AFF, 4); im.set_qform(AFF, 4)
+    nib.save(im, f'{OUT}/{name}.nii.gz')
+
+
+save_labels(lab, 'labels_cerebra')
 
 # 3. 視床(CerebrA 40=右, 91=左)
 for s, i in (('R', 40), ('L', 91)):
@@ -77,6 +90,7 @@ ref = ants.image_read(B + 'res-1_T1w.nii.gz')
 j = ants.image_read(f'{W}/jhu/data/atlases/JHU/JHU-ICBM-labels-1mm.nii.gz')
 jw = ants.apply_transforms(ref, j, [f'{W}/data/n2c_1Warp.nii.gz', f'{W}/data/n2c_0GenericAffine.mat'],
                            interpolator='genericLabel').numpy().round().astype(np.uint8)
+save_labels(jw, 'jhu_labels')
 j0 = nib.load(f'{W}/jhu/data/atlases/JHU/JHU-ICBM-labels-1mm.nii.gz')
 J0 = np.asarray(j0.dataobj).astype(int)
 np.save(f'{W}/data/jhu_in_c.npy', jw)
@@ -106,6 +120,13 @@ for c in np.frombuffer(D['cluster'], '<u2'):
     groups.setdefault(names[c], []).append(nib.affines.apply_affine(M, v))
 
 
+def thin(x, step=2.0):
+    """見た目を保ったまま点を間引く(約2mmおき。両端は残す)"""
+    L = np.r_[0, np.cumsum(np.linalg.norm(np.diff(x, axis=0), axis=1))]
+    t = np.linspace(0, L[-1], max(2, int(round(L[-1] / step)) + 1))
+    return np.stack([np.interp(t, L, x[:, i]) for i in range(3)], 1).astype(np.float32)
+
+
 def to_base(P):
     df = pd.DataFrame({'x': -P[:, 0], 'y': -P[:, 1], 'z': P[:, 2]})  # ANTs は LPS
     r = ants.apply_transforms_to_points(3, df, [f'{W}/data/a2c_0GenericAffine.mat', f'{W}/data/a2c_1InverseWarp.nii.gz'],
@@ -119,7 +140,7 @@ for s in 'LR':
     P = np.vstack(g); Q = to_base(P)
     dd = np.linalg.norm(Q - P, axis=1)
     sl = [x.astype(np.float32) for x in np.split(Q, n)]
-    nib.streamlines.save(nib.streamlines.Tractogram(sl, affine_to_rasmm=np.eye(4)), f'{OUT}/cst_{s}.trk',
+    nib.streamlines.save(nib.streamlines.Tractogram([thin(x) for x in sl], affine_to_rasmm=np.eye(4)), f'{OUT}/cst_{s}.trk',
                          header={'voxel_to_rasmm': AFF.astype('f4'), 'dimensions': np.array(lab.shape, 'i2'),
                                  'voxel_sizes': np.ones(3, 'f4'), 'voxel_order': b'RAS'})
     ijk = np.round(nib.affines.apply_affine(np.linalg.inv(AFF), Q)).astype(int)

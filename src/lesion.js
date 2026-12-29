@@ -147,10 +147,13 @@ function renderHits(all, free, guess) {
   if (!all) { $('hits').innerHTML = '<p class="hint">塗ると、ここに部位が出ます。</p>'; return }
   const thr = +$('thr').value
   const row = (h) => `<div class="hit"><span><b>${h.d}</b> ${h.s.名前}${h.s.種類 === '模式図' ? '【模式図】' : ''}${h.本 ? ' <small>線維</small>' : ''}</span><span>${pct(h.割合)}</span><i><b style="width:${Math.max(1, h.割合)}%"></b></i></div>`
-  const main = lesionHits.filter((h) => h.割合 >= thr); const few = lesionHits.filter((h) => h.割合 < thr)
-  const fn = funcs.働き.filter((w) => main.some((h) => w.部位.includes(h.s.id)))
+  // 視床の核のような細かい区分は、件数が増えるため、別の1行にまとめる
+  const sub = lesionHits.filter((h) => h.s.親 && h.割合 >= thr)
+  const main = lesionHits.filter((h) => !h.s.親 && h.割合 >= thr); const few = lesionHits.filter((h) => h.割合 < thr)
+  const fn = funcs.働き.filter((w) => [...main, ...sub].some((h) => w.部位.includes(h.s.id)))
   const rest = main.slice(5)
   $('hits').innerHTML = (main.slice(0, 5).map(row).join('') || `<p class="hint">重なりが${thr}%以上の部位はありません。</p>`) +
+    (sub.length ? `<details><summary>視床の核(${sub.length}件):${sub[0].d} ${sub[0].s.名前} ${pct(sub[0].割合)}${sub.length > 1 ? 'など' : ''}</summary>${sub.map(row).join('')}<p class="hint">核の境目はMRIではほとんど見えません。割合は目安です。</p></details>` : '') +
     (rest.length || few.length || free ? `<details><summary>もっと見る(あと${rest.length + few.length}件)</summary>${rest.map(row).join('')}${few.length ? `<p class="hint">わずかな重なり(${thr}%未満。症状の候補には使いません)</p>${few.map(row).join('')}` : ''}${free ? `<p class="hint">塗った量のうち${pct((100 * free) / all)}は、部位の割り当てがない場所です。</p>` : ''}</details>` : '') +
     (fn.length ? `<details><summary>関連する働き(${fn.length}件)</summary><p class="hint">重なった部位を含む働きです。障害されるという意味ではありません。</p><div class="row">${fn.map((w) => `<button data-func="${w.id}">${w.名前}</button>`).join('')}</div></details>` : '')
 }

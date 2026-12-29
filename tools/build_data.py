@@ -7,6 +7,7 @@
   data/n2c_*  FSLのMNI152 → 2009c対称 の位置合わせ (ANTs SyN)
   human.tt.gz, human.txt             HCP1065 線維
   jhu/data/atlases/JHU/JHU-ICBM-labels-1mm.nii.gz
+  thal/morel/*-vols-0.5mm/     視床の核(Morel。Zenodo 13918589 の zip を展開したもの)
   ArterialAtlas.nii          動脈支配域(配布元の data/Atlas_182/ のもの)
 座標はすべて RAS(x が正 = 本人の右)。
 """
@@ -127,12 +128,27 @@ for n, plic, rlic in ((1, 20, 21 + 1), (2, 19, 21)):
         ew[m] = n
 save_labels(ew, 'acha_labels')
 
+# 3d. 視床の核(Morel)。0.5mm版から作る(1mm版は、右のLPだけがふくらんでいて左右がそろわない)
+tw = np.zeros_like(jw)
+for side, d in (('左', 'left'), ('右', 'right')):
+    im = [(s['番号'][side], [nib.load(f'{W}/thal/morel/{d}-vols-0.5mm/{o}.nii.gz') for o in s['元の名前']]) for s in conf['構造'] if s['出典'] == 'MOREL']
+    im = [(n, x[0].affine, np.any([np.asarray(i.dataobj).squeeze() > 0 for i in x], 0)) for n, x in im]
+    a0 = np.zeros(im[0][2].shape, np.uint8)
+    for n, _, m in sorted(im, key=lambda v: -v[2].sum()):  # 境目の重なりは、小さい核を優先する
+        a0[m] = n
+    x = nib.Nifti1Image(a0, im[0][1]); nib.save(x, f'{W}/data/morel_{d}.nii.gz')
+    a1 = ants.apply_transforms(ref, ants.image_read(f'{W}/data/morel_{d}.nii.gz'), [f'{W}/data/n2c_1Warp.nii.gz', f'{W}/data/n2c_0GenericAffine.mat'],
+                               interpolator='genericLabel').numpy().round().astype(np.uint8)
+    tw[a1 > 0] = a1[a1 > 0]
+tw[np.isin(jw, range(17, 23))] = 0  # 内包(JHU)と重なる境目は、白質確率が約0.8なので内包を優先する。内包だけの病巣で視床の核が挙がるのを防ぐ
+save_labels(tw, 'thalamus_labels')
+
 # 4. 各部位の立体と中心(部位の一覧は src/config/structures.json の「番号」)
 shutil.rmtree(f'{OUT}/m', ignore_errors=True); os.makedirs(f'{OUT}/m')
 centers = {}
 for s in conf['構造']:
     for side, n in s.get('番号', {}).items():
-        m = {'CerebrA': lab, 'JHU': jw, 'ART': aw, 'EST': ew}[s['出典']] == n
+        m = {'CerebrA': lab, 'JHU': jw, 'ART': aw, 'EST': ew, 'MOREL': tw}[s['出典']] == n
         k = f"{s['id']}_{'R' if side == '右' else 'L'}"
         size = int(m.sum())
         mesh(m, f'm/{k}', 0.5 if size < 1500 else 0.7, int(np.clip(size * 0.5, 1200, 5000)))

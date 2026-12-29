@@ -1,0 +1,23 @@
+Voxelized Version of the Morel Atlas of the Human Thalamus (MNI152)
+"© University of Zurich and ETH Zurich, Andras Jakab, Rémi Blanc and Gábor Székely"
+https://doi.org/10.5281/zenodo.13918589
+License: Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
+https://creativecommons.org/licenses/by-nc-sa/4.0/
+
+The Atlas is provided "as is". All liabilities are disclaimed.
+No warranties of any kind are made.
+
+Citations (both are required by the authors):
+Krauth A, Blanc R, Poveda A, Jeanmonod D, Morel A, Székely G. A mean
+three-dimensional atlas of the human thalamus: Generation from multiple
+histological data. Neuroimage 49(3), 2053-2062 (2010).
+https://doi.org/10.1016/j.neuroimage.2009.10.042
+Jakab A, Blanc R, Berényi E, Székely G. Generation of individualized thalamus
+target maps by using statistical shape models and thalamocortical tractography.
+AJNR 33(11), 2110-2116 (2012). https://doi.org/10.3174/ajnr.A3140
+
+Changes: subnuclei were merged into 12 groups per hemisphere, nonlinearly warped
+from MNI152 to ICBM 2009c Nonlinear Symmetric space, and converted to a label
+image and simplified surface meshes.
+The modified files (src/data/thalamus_labels.nii.gz, src/data/m/th_*.mz3) are
+distributed under CC BY-NC-SA 4.0.

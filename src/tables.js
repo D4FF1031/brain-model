@@ -128,6 +128,14 @@ function readTable(text) {
 
 const cite = (o) => [o.著者, o.年, o.書名 && `『${o.書名}』`, o.雑誌名, o.ページ && `p.${o.ページ.replace(/^pp?\.\s*/, '')}`, o.DOI && `doi:${o.DOI.replace(/^(doi:|https?:\/\/(dx\.)?doi\.org\/)/i, '')}`].filter(Boolean).join(' ')
 
+// 公開論文から作った、アプリに入っている表。中身は毎回アプリから読み、オン/オフだけをブラウザに覚える
+const PAPERS = '内蔵:論文'
+async function loadPapers() {
+  const p = await (await fetch('config/paper_table.json')).json()
+  const 行 = p.行.map((r) => ({ ...p.文献[r.文献], ...r, 書名: '', 優位半球の条件: '問わない', 部位: r.部位ID.map((id) => ({ 側: null, id, 元: id })) }))
+  store.mem.tables.set(PAPERS, { id: PAPERS, 書名: '公開論文から作った表', 内蔵: true, 本数: Object.keys(p.文献).length, 確認日: p.最終確認日, 行, オン: store.mem.tables.get(PAPERS)?.オン ?? true })
+}
+
 async function importTable(name, text, onlyId) {
   const t = readTable(text)
   const list = (a) => `<ul>${a.slice(0, 30).map((v) => `<li>${esc(v)}</li>`).join('')}${a.length > 30 ? `<li>ほか${a.length - 30}件</li>` : ''}</ul>`
@@ -191,23 +199,25 @@ function updateCandidates() {
   if (!on.length) { $('cands').innerHTML = '<p class="hint">症状の表がまだありません。「表・保存・設定」から読み込めます。</p>'; return }
   const hits = lesionHits.filter((h) => h.割合 >= thr)
   if (!hits.length) { $('cands').innerHTML = '<p class="hint">塗ると、ここに出典ごとの候補が出ます。</p>'; return }
+  const top = (m) => Math.max(0, ...m.flat().map(([, , v]) => v)) // 重なりの大きい順に並べるため
   const over = (id, d) => lesionHits.find((h) => h.s.id === id && h.d === d)?.割合 ?? 0
   $('cands').innerHTML = on.map((t) => {
-    const rows = t.行.filter((r) => $('unv').checked || r.確認 === '確認済み')
+    const rows = t.行.filter((r) => $('unv').checked || r.確認 !== '未確認')
     const held = rows.filter((r) => r.部位.some((p) => !p.id)).length
     const used = new Set(); let hiddenCount = 0
-    const found = rows.flatMap((r) => {
-      const m = matchRow(r, over, thr, settings.dom)
+    const found = rows.map((r) => [r, matchRow(r, over, thr, settings.dom)])
+      .sort(([, a], [, b]) => (t.内蔵 ? top(b) - top(a) : 0)).flatMap(([r, m]) => {
       m.flat().forEach(([id, d]) => used.add(id + d))
       if (!m.length) return []
       if (settings.off.has(r.分類)) { hiddenCount++; return [] }
-      const page = r.ページ ? `p.${r.ページ.replace(/^pp?\.\s*/, '')}` : 'ページは「くわしく」'
-      return [`<div class="cand"><p><b>${esc(r.症状)}</b>${r.確認 === '未確認' ? ' <span class="tag un">未確認</span>' : ''}</p>
+      const page = t.内蔵 ? `${r.著者} ${r.年}` : r.ページ ? `p.${r.ページ.replace(/^pp?\.\s*/, '')}` : 'ページは「くわしく」'
+      return [`<div class="cand"><p><b>${esc(r.症状)}</b>${r.確認 === '未確認' ? ' <span class="tag un">未確認</span>' : ''}${t.内蔵 && r.補足.includes('【食い違い】') ? ' <span class="tag un">食い違いあり</span>' : ''}</p>
         <details><summary>${m.map((h) => h.map(([id, d]) => `${d} ${nameOf(id)}`).join(' + ')).join(' / ')}|${esc(page)}</summary>
         <p>分類:${esc(r.分類)}、条件:${r.条件の種類}${r.優位半球の条件 !== '問わない' ? `・${r.優位半球の条件}半球` : ''}</p>
         ${r.補足 ? `<p>${esc(r.補足)}</p>` : ''}
         <p>重なり:${m.map((h) => h.map(([id, d, v]) => `${d} ${nameOf(id)} ${pct(v)}`).join(' + ')).join(' / ')}</p>
-        <p>${esc(cite(r))}(行ID ${esc(r.行ID)})${r.部位.some((p) => p.選択) ? '<br>部位は、読み込み時に手で選んだもの' : ''}</p></details></div>`]
+        ${t.内蔵 ? `<p>研究の種類:${esc(r.種類)}${r.確認 === '要旨' ? '。<b>要旨だけ確認</b>' : ''}</p>` : ''}
+        <p>${t.内蔵 ? `<a href="https://doi.org/${esc(r.DOI)}" target="_blank" rel="noopener">${esc(cite(r))}</a>` : esc(cite(r))}(行ID ${esc(r.行ID)})${r.部位.some((p) => p.選択) ? '<br>部位は、読み込み時に手で選んだもの' : ''}</p></details></div>`]
     })
     const rest = hits.filter((h) => !used.has(h.s.id + h.d))
     const listed = new Set(rows.flatMap((r) => r.部位.map((p) => p.id)))
@@ -225,8 +235,8 @@ function updateCandidates() {
 function renderTables() {
   const all = [...store.mem.tables.values()]
   $('tables').innerHTML = (store.ok ? '' : '<p class="warn">このブラウザには保存できません。ページを閉じると、表と病巣は消えます。</p>') +
-    all.map((t, i) => `<div class="tbl"><label><input type="checkbox" data-on="${i}"${t.オン ? ' checked' : ''}> ${t.id.startsWith('ダミー') ? '<span class="tag dm">偽物</span>' : ''}${esc(t.書名)} <small>(${t.行.length}行、未確認${t.行.filter((r) => r.確認 === '未確認').length}行${t.使えない行 ? `、使えない行${t.使えない行}` : ''})</small></label>
-      <button data-rep="${i}">差し替え</button><button data-del="${i}">削除</button></div>`).join('')
+    all.map((t, i) => `<div class="tbl"><label><input type="checkbox" data-on="${i}"${t.オン ? ' checked' : ''}> ${t.id.startsWith('ダミー') ? '<span class="tag dm">偽物</span>' : ''}${esc(t.書名)} <small>(${t.内蔵 ? `論文${t.本数}本、${t.行.length}行、確認日 ${t.確認日}` : `${t.行.length}行、未確認${t.行.filter((r) => r.確認 === '未確認').length}行${t.使えない行 ? `、使えない行${t.使えない行}` : ''}`})</small></label>
+      ${t.内蔵 ? '' : `<button data-rep="${i}">差し替え</button><button data-del="${i}">削除</button>`}</div>`).join('')
 }
 
 function bindTables() {

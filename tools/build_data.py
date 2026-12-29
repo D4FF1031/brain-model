@@ -106,17 +106,33 @@ a1 = ants.apply_transforms(ref, ants.image_read(f'{W}/data/art_fsl.nii.gz'), [f'
                            interpolator='genericLabel').numpy().round().astype(np.uint8)
 aw = np.zeros_like(a1)
 for s in conf['構造']:
-    if s.get('血管'):
+    if s['出典'] == 'ART':
         for side, n in s['番号'].items():
             aw[np.isin(a1, s['元の番号'][side])] = n
 save_labels(aw, 'artery_labels')
+
+# 3c. 前脈絡叢動脈の推定領域。実データがないため、論文の記述(内包後脚の後ろ2/3と、レンズ後部。その下部)に合わせて自作する
+# 「下部」の境目は論文に数値がないので、それぞれの高さの中央とした(作成者の判断)
+ew = np.zeros_like(jw)
+for n, plic, rlic in ((1, 20, 21 + 1), (2, 19, 21)):
+    for i in (plic, rlic):
+        m = jw == i
+        ijk = np.argwhere(m)
+        low = np.arange(m.shape[2]) < np.median(ijk[:, 2])
+        m = m & low
+        if i == plic:  # 前後の境目は、高さごとに後脚の前端から1/3の位置
+            for k in np.unique(np.argwhere(m)[:, 2]):
+                y = np.argwhere(m[:, :, k])[:, 1]
+                m[:, int(np.floor(y.max() - (y.max() - y.min() + 1) / 3)) + 1:, k] = False
+        ew[m] = n
+save_labels(ew, 'acha_labels')
 
 # 4. 各部位の立体と中心(部位の一覧は src/config/structures.json の「番号」)
 shutil.rmtree(f'{OUT}/m', ignore_errors=True); os.makedirs(f'{OUT}/m')
 centers = {}
 for s in conf['構造']:
     for side, n in s.get('番号', {}).items():
-        m = {'CerebrA': lab, 'JHU': jw, 'ART': aw}[s['出典']] == n
+        m = {'CerebrA': lab, 'JHU': jw, 'ART': aw, 'EST': ew}[s['出典']] == n
         k = f"{s['id']}_{'R' if side == '右' else 'L'}"
         size = int(m.sum())
         mesh(m, f'm/{k}', 0.5 if size < 1500 else 0.7, int(np.clip(size * 0.5, 1200, 5000)))

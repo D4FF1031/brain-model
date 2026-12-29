@@ -45,8 +45,10 @@
     <h2>養う血管 <small>塗った範囲のうちの割合</small></h2>
     <div id="arts"></div>
     <details class="q"><summary>血管の見方</summary><p>脳梗塞1,298例の広がりなどから作られた、平均的な支配域の地図との重なりです(Liu 2023)。境目には個人差があり、詰まった血管を当てるものではありません。血管そのものの形や走り方も示していません。</p>
+    <p><b>前脈絡叢動脈(推定)</b>は、公開された地図がないため、論文の記述に合わせて自作した範囲です。内包後脚の後ろ2/3とレンズ後部の下半分だけで、実際より狭い可能性があります。下半分という境目は、作成者が決めたものです。</p>
     <p>内包後脚は、レンズ核線条体動脈と前脈絡叢動脈の両方が養い、分かれ方には個人差があります(<a href="https://doi.org/10.1007/s10143-024-02781-7" target="_blank" rel="noopener">Ülkü 2024、解剖20半球、要旨だけ確認</a>/<a href="https://doi.org/10.5692/clinicalneurol.60.cn-001408" target="_blank" rel="noopener">山本 2020、総説、要旨だけ確認</a>)。</p></details>
     <h2>症状の候補 <small id="domNow"></small></h2>
+    <p class="hint">論文で報告された関連です。塗った場所で必ず出る症状ではなく、診断には使えません。</p>
     <details id="clsBox"><summary>分類で絞る</summary><div class="row" id="classes"></div></details>
     <div id="cands"></div>
     <details class="q"><summary>数字の見方</summary><p>割合は「その部位のうち、塗った範囲が占める割合」です。症状の重さではありません。灰白質と白質は別々の地図のため、同じ場所が両方で数えられることがあります。</p></details>
@@ -57,7 +59,7 @@
     <div id="tables"></div>
     <div class="row"><button id="tblAdd">表を読み込む</button><button id="tblDummy">ダミーの表で試す</button></div>
     <input id="tblFile" type="file" accept=".csv,text/csv" multiple hidden>
-    <details class="q"><summary>保存のしかた</summary><p>この端末のファイルを読み、このブラウザの中だけに保存します。どこにも送信しません。別の端末では、もう一度読み込んでください。</p></details>
+    <details class="q"><summary>保存のしかた</summary><p>「公開論文から作った表」は、最初から入っています。自分の表は、この端末のファイルを読み、このブラウザの中だけに保存します。どこにも送信しません。別の端末では、もう一度読み込んでください。</p></details>
     <h2>病巣の保存</h2>
     <div class="row"><input id="lesName" type="text" placeholder="名前(例:練習1)" maxlength="40" aria-label="保存する名前"><button id="lesSave">保存</button></div>
     <p class="hint">患者さんの名前や番号は入れないでください。</p>

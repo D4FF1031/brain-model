@@ -11,7 +11,7 @@
 |---|---|---|
 | 1-A | 3D表示の試作、位置合わせ | 完了 |
 | 1-B | 3D観察ページの完成 | 確認待ち |
-| 2 | 病巣を塗る画面(軸位断に塗り、間を推定)、養う血管、症状の表の読み込み | 確認待ち |
+| 2 | 病巣を塗る画面(軸位断に塗り、間を推定)、養う血管(前脈絡叢動脈は推定)、公開論文の症状の表、自分の表の読み込み | 確認待ち |
 | 3 | 視覚路・上縦束・小脳系の経路 | 未着手 |
 | 4 | 塗った病巣の3D表示 | 後回し |
 
@@ -25,6 +25,7 @@
 | src/ | アプリ本体(公開する部分) |
 | src/config/structures.json | 表示する構造の一覧。追記すると画面に増える |
 | src/config/functions.json | 働き・つながりの説明と出典。書き方は `docs/働きの情報の書き方と更新.md` |
+| src/config/paper_table.json | 公開論文から作った、部位と症状の表。点検は `python tools/check_papers.py` |
 | src/config/dummy_tables.json | 偽物とわかるダミーの表(`tools/make_dummy_tables.py` で作る) |
 | src/data/ | 公開データから作った表示用データ |
 | src/licenses/ | データの利用条件の原文 |
@@ -40,4 +41,4 @@
 
 ## 利用条件
 データごとに条件が違います。`docs/データの出典と条件.md` を見てください。
-内包などのラベル(`src/data/jhu_*`、`src/data/m/jhu_*`)は**非営利のみ**です。
+内包などのラベル(`src/data/jhu_*`、`src/data/m/jhu_*`)と、その形から作った前脈絡叢動脈の推定範囲(`src/data/acha_labels.nii.gz`、`src/data/m/art_acha_*`)は**非営利のみ**です。

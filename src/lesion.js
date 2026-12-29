@@ -118,7 +118,7 @@ function measure() {
     all++
     if (bitmap[i] === 2) guess++
     let any = false
-    for (const [k, v] of vols) { const n = v.img[i]; if (n) { count[k][n]++; if (k !== 'ART') any = true } }
+    for (const [k, v] of vols) { const n = v.img[i]; if (n) { count[k][n]++; if (!VESSEL.includes(k)) any = true } }
     if (!any) free++
   }
   lesionHits = []
@@ -136,7 +136,7 @@ function measure() {
   }
   lesionHits.sort((a, b) => b.割合 - a.割合)
   renderHits(all, free, guess)
-  renderArteries(all, count.ART)
+  renderArteries(all, count)
   updateCandidates()
 }
 
@@ -157,14 +157,14 @@ function renderHits(all, free, guess) {
 
 // 塗った範囲が、どの血管の領域に入るか(部位の重なりとは逆に、塗った範囲を100%とする)
 function renderArteries(all, count) {
-  const a = regions().filter((s) => s.血管).flatMap((s) => SIDES.map((d) => ({ s, d, v: all ? (100 * count[s.番号[d]]) / all : 0 }))).filter((h) => h.v).sort((x, y) => y.v - x.v)
+  const every = regions().filter((s) => s.血管).flatMap((s) => SIDES.map((d) => ({ s, d, v: all ? (100 * count[s.出典][s.番号[d]]) / all : 0 }))).filter((h) => h.v).sort((x, y) => y.v - x.v)
+  const est = every.filter((h) => h.s.推定); const a = every.filter((h) => !h.s.推定)
   const row = (h) => `<div class="hit art"><span><b>${h.d}</b> ${h.s.名前}</span><span>${pct(h.v)}</span><i><b style="width:${Math.max(1, h.v)}%"></b></i></div>`
   const none = 100 - a.reduce((t, h) => t + h.v, 0)
-  const pl = lesionHits.some((h) => h.s.id === 'jhu_plic' && h.割合 >= +$('thr').value)
   $('arts').innerHTML = !all ? '' : (a.slice(0, 3).map(row).join('') || '<p class="hint">血管の領域の割り当てがない場所です。</p>') +
     (a.length > 3 ? `<details><summary>もっと見る(あと${a.length - 3}件)</summary>${a.slice(3).map(row).join('')}</details>` : '') +
     (a.length && none > 0.5 ? `<p class="hint">ほかの${pct(none)}は、割り当てがない場所です。</p>` : '') +
-    (pl ? '<p class="hint">内包後脚は<b>前脈絡叢動脈</b>も養いますが、この地図には区分がなく、その分も上のどれかに数えられています。</p>' : '')
+    (est.length ? `<p><b>前脈絡叢動脈の可能性</b> <span class="tag un">推定</span></p>${est.map(row).join('')}<p class="hint">上の地図には区分がないため、論文の記述から作った推定の範囲との重なりです。上の割合とは足せません。</p>` : '')
 }
 
 // 線維の1本ごとに、通る格子を1mm未満の間隔で調べておく
@@ -466,6 +466,7 @@ async function initLesion() {
   nv.setDrawColormap({ R: [0, 255, 255], G: [0, 50, 224], B: [0, 50, 130], A: [0, 255, 170], I: [0, 1, 2], labels: ['', '塗った', '推定'] })
   nv.drawOpacity = 0
   await store.open()
+  await loadPapers()
   await Promise.all(regions().filter((s) => s.線維).flatMap((s) => SIDES.map((d) => prepareLines(s, d))))
   const draft = store.mem.lesions.get(DRAFT)
   if (draft) try { drawn = unpackLesion(draft) } catch { /* 壊れた下書きは使わない */ }

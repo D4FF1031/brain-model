@@ -9,6 +9,7 @@ const shown = new Set() // チェックが入っている構造ID
 let side = '両側' // 両側 / 左 / 右
 let mode = 'view' // view=観察 / lesion=病巣を塗る
 let centers = {}
+const VESSEL = ['ART', 'EST'] // 養う血管の領域。ほかの部位と区別するため、薄く塗る
 const labelVols = {} // 出典ID → 断面で塗りつぶすラベル画像
 const isPhone = matchMedia('(pointer: coarse)').matches
 let conf
@@ -114,7 +115,7 @@ function paintSlices() {
 function load(s, d) {
   const k = key(s, d)
   return (loading[k] ??= (async () => {
-    const m = await NVMesh.loadFromUrl({ url: s.ファイル?.[d] ?? `data/m/${k}.mz3`, gl: nv.gl, rgba255: [...s.色, 255], opacity: 1, visible: false })
+    const m = await NVMesh.loadFromUrl({ url: s.ファイル?.[d] ?? `data/m/${k}.mz3`, gl: nv.gl, rgba255: [...s.色, 255], opacity: s.血管 ? 0.35 : 1, visible: false })
     if (s.線維) {
       m.rgba255 = new Uint8Array([...s.色, 255])
       m.fiberColor = 'Fixed'
@@ -122,7 +123,8 @@ function load(s, d) {
       m.updateMesh(nv.gl)
     }
     meshes[k] = m
-    nv.meshes.splice(nv.meshes.length - 1, 0, m) // 脳表面は半透明なので、つねに最後に描く
+    // 半透明のものは後に描く:部位 → 血管の領域 → 脳表面
+    nv.meshes.splice(s.血管 ? nv.meshes.length - 1 : 0, 0, m)
   })().catch((e) => { delete loading[k]; throw e }))
 }
 
@@ -293,7 +295,7 @@ async function main() {
   nv.onLocationChange = (d) => { pos = [...d.mm].slice(0, 3); showPos(); if ($('cut').checked) updateCut() }
   await nv.attachTo('gl')
   const srcs = Object.entries(conf.ラベル画像)
-  await nv.loadVolumes([{ url: 'data/t1.nii.gz', colormap: 'gray', cal_min: 0, cal_max: 290 }, ...srcs.map(([, url]) => ({ url, opacity: 0.55 }))])
+  await nv.loadVolumes([{ url: 'data/t1.nii.gz', colormap: 'gray', cal_min: 0, cal_max: 290 }, ...srcs.map(([k, url]) => ({ url, opacity: k === 'EST' ? 0.32 : VESSEL.includes(k) ? 0.22 : 0.55 }))])
   srcs.forEach(([k], i) => { labelVols[k] = nv.volumes[i + 1] })
   const b = conf.構造.find((s) => s.透明度操作)
   await nv.loadMeshes([{ url: (isPhone && b.軽量ファイル) || b.ファイル, rgba255: [...b.色, 255], opacity: 0.15 }])

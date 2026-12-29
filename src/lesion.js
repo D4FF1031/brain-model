@@ -118,11 +118,11 @@ function measure() {
     all++
     if (bitmap[i] === 2) guess++
     let any = false
-    for (const [k, v] of vols) { const n = v.img[i]; if (n) { count[k][n]++; any = true } }
+    for (const [k, v] of vols) { const n = v.img[i]; if (n) { count[k][n]++; if (k !== 'ART') any = true } }
     if (!any) free++
   }
   lesionHits = []
-  for (const s of regions()) {
+  for (const s of parts()) {
     for (const d of SIDES) {
       if (s.番号) {
         const n = count[s.出典][s.番号[d]]
@@ -136,6 +136,7 @@ function measure() {
   }
   lesionHits.sort((a, b) => b.割合 - a.割合)
   renderHits(all, free, guess)
+  renderArteries(all, count.ART)
   updateCandidates()
 }
 
@@ -152,6 +153,18 @@ function renderHits(all, free, guess) {
   $('hits').innerHTML = (main.slice(0, 5).map(row).join('') || `<p class="hint">重なりが${thr}%以上の部位はありません。</p>`) +
     (rest.length || few.length || free ? `<details><summary>もっと見る(あと${rest.length + few.length}件)</summary>${rest.map(row).join('')}${few.length ? `<p class="hint">わずかな重なり(${thr}%未満。症状の候補には使いません)</p>${few.map(row).join('')}` : ''}${free ? `<p class="hint">塗った量のうち${pct((100 * free) / all)}は、部位の割り当てがない場所です。</p>` : ''}</details>` : '') +
     (fn.length ? `<details><summary>関連する働き(${fn.length}件)</summary><p class="hint">重なった部位を含む働きです。障害されるという意味ではありません。</p><div class="row">${fn.map((w) => `<button data-func="${w.id}">${w.名前}</button>`).join('')}</div></details>` : '')
+}
+
+// 塗った範囲が、どの血管の領域に入るか(部位の重なりとは逆に、塗った範囲を100%とする)
+function renderArteries(all, count) {
+  const a = regions().filter((s) => s.血管).flatMap((s) => SIDES.map((d) => ({ s, d, v: all ? (100 * count[s.番号[d]]) / all : 0 }))).filter((h) => h.v).sort((x, y) => y.v - x.v)
+  const row = (h) => `<div class="hit art"><span><b>${h.d}</b> ${h.s.名前}</span><span>${pct(h.v)}</span><i><b style="width:${Math.max(1, h.v)}%"></b></i></div>`
+  const none = 100 - a.reduce((t, h) => t + h.v, 0)
+  const pl = lesionHits.some((h) => h.s.id === 'jhu_plic' && h.割合 >= +$('thr').value)
+  $('arts').innerHTML = !all ? '' : (a.slice(0, 3).map(row).join('') || '<p class="hint">血管の領域の割り当てがない場所です。</p>') +
+    (a.length > 3 ? `<details><summary>もっと見る(あと${a.length - 3}件)</summary>${a.slice(3).map(row).join('')}</details>` : '') +
+    (a.length && none > 0.5 ? `<p class="hint">ほかの${pct(none)}は、割り当てがない場所です。</p>` : '') +
+    (pl ? '<p class="hint">内包後脚は<b>前脈絡叢動脈</b>も養いますが、この地図には区分がなく、その分も上のどれかに数えられています。</p>' : '')
 }
 
 // 線維の1本ごとに、通る格子を1mm未満の間隔で調べておく
@@ -227,7 +240,6 @@ function bindPad() {
   const at = (e) => { const b = pad.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top] }
   const cursor = ([x, y]) => {
     if (!canPaint() || !isAxial(tileAt(x, y))) { pad.innerHTML = ''; return }
-    if (tool === 'lasso') { pad.innerHTML = st ? `<polyline points="${st.scr.map((p) => p.join()).join(' ')}"/>` : `<circle cx="${x}" cy="${y}" r="3"/>`; return }
     const a = voxAt(x, y); const b = voxAt(x + 4, y)
     const mm = a && b ? Math.hypot(...a.map((v, i) => v - b[i])) / 4 : 0
     pad.innerHTML = mm ? `<circle cx="${x}" cy="${y}" r="${$('bs').value / 2 / mm}"/>` : ''
@@ -279,8 +291,8 @@ function bindPad() {
     const z = pos[2] - org(2)
     // 推定した断面に手を入れるときは、推定の形から始める
     const px = drawn.has(z) ? drawn.get(z).px.slice() : bitmap.slice(z * PLANE, (z + 1) * PLANE).map((q) => (q ? 1 : 0))
-    st = { id: e.pointerId, tile, z, px, changed: false, last: null, scr: [p], poly: [v] }
-    if (tool !== 'lasso') dab(v)
+    st = { id: e.pointerId, tile, z, px, changed: false, last: null }
+    dab(v)
     cursor(p)
   })
   pad.addEventListener('pointermove', (e) => {
@@ -296,7 +308,7 @@ function bindPad() {
       const p = at(ev)
       if (st && tileAt(...p) === st.tile) {
         const v = voxAt(...p)
-        if (v && tool === 'lasso') { st.scr.push(p); st.poly.push(v) } else if (v) dab(v)
+        if (v) dab(v)
       }
     }
     cursor(at(e))
@@ -305,12 +317,6 @@ function bindPad() {
     fingers.delete(e.pointerId)
     if (fingers.size < 2) pinch = null
     if (!st || e.pointerId !== st.id) return
-    if (tool === 'lasso' && st.poly.length > 2 && e.type === 'pointerup') {
-      const P = st.poly
-      const X = P.map((q) => q[0]); const Y = P.map((q) => q[1])
-      const inPoly = (x, y) => { let r = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > y) !== (P[j][1] > y) && x < ((P[j][0] - P[i][0]) * (y - P[i][1])) / (P[j][1] - P[i][1]) + P[i][0]) r = !r; return r }
-      fill(Math.min(...X), Math.max(...X), Math.min(...Y), Math.max(...Y), inPoly, 1)
-    }
     const s = st
     st = null
     pad.innerHTML = ''
@@ -323,7 +329,7 @@ function bindPad() {
     const lo = Math.max(...ks.filter((k) => k < s.z)); const hi = Math.min(...ks.filter((k) => k > s.z))
     if (n || hi - lo <= MAX_GAP) next.set(s.z, { half: gap === 5 ? 2 : 0, px: s.px, n })
     commit(next)
-    const c = s.poly.at(-1)
+    const c = s.last
     moveTo([Math.round(c[0] + org(0)), Math.round(c[1] + org(1)), pos[2]]) // 塗った場所を、冠状断と矢状断にも出す
   }
   pad.addEventListener('pointerup', end)

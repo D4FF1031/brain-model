@@ -91,6 +91,7 @@ function drawLabels() {
 const key = (s, d) => `${s.id}_${d === '左' ? 'L' : 'R'}`
 const sideOn = (d) => side === '両側' || side === d
 const regions = () => conf.構造.filter((s) => !s.透明度操作)
+const parts = () => regions().filter((s) => !s.血管) // 養う血管の領域を除いた、部位と線維
 
 // 表示中の部位だけ、断面で塗りつぶす
 function paintSlices() {
@@ -144,13 +145,13 @@ async function apply() {
 
 // 十字の位置にある部位の名前
 function namesAt() {
-  const out = []
+  const out = []; const art = []
   for (const [src, vol] of Object.entries(labelVols)) {
     const [i, j, k] = vol.mm2vox(pos)
     const n = vol.getValue(i, j, k)
-    for (const s of regions()) for (const d of SIDES) if (n && s.出典 === src && s.番号?.[d] === n) out.push(`${d} ${s.名前}`)
+    for (const s of regions()) for (const d of SIDES) if (n && s.出典 === src && s.番号?.[d] === n) (s.血管 ? art : out).push(`${d} ${s.名前}`)
   }
-  return out.join(' / ') || '(部位の割り当てなし)'
+  return (out.join(' / ') || '(部位の割り当てなし)') + (art.length ? ` | 血管:${art}` : '')
 }
 
 async function centerOf(s) {
@@ -226,7 +227,7 @@ function buildFunctions() {
 function buildSources() {
   $('sources').innerHTML = Object.entries(conf.出典).map(([k, s]) => {
     const used = [...new Set(conf.構造.filter((c) => c.出典 === k).map((c) => c.名前))].join('、')
-    return `<p><b>${s.名称}</b><br>使用箇所:${k === 'MNI' ? '断面の画像、脳表面' : k === 'CerebrA' ? '下の2つ以外の部位すべて' : used}<br>${s.文献}<br>条件:${s.条件}${s.注意 ? `<br>注意:${s.注意}` : ''}<br>
+    return `<p><b>${s.名称}</b><br>使用箇所:${k === 'MNI' ? '断面の画像、脳表面' : k === 'CerebrA' ? '下に挙げたもの以外の部位すべて' : used}<br>${s.文献}<br>条件:${s.条件}${s.注意 ? `<br>注意:${s.注意}` : ''}<br>
       <a href="${s.URL}" target="_blank" rel="noopener">配布元(英語)</a>${s.条件ファイル ? ` / <a href="${s.条件ファイル}" target="_blank">条件の原文(英語)</a>` : ''}</p>`
   }).join('') + '<p>表示部品:NiiVue 0.69.0(BSD 2-Clause) <a href="vendor/niivue-LICENSE.txt" target="_blank">条件の原文(英語)</a></p>'
 }

@@ -1,0 +1,15 @@
+Digital 3D Brain MRI Arterial Territories Atlas
+(c) 2021 The Johns Hopkins University
+https://github.com/Chin-Fu-Liu/Arterial_Atlas (commit fbeb3fe)
+https://www.nitrc.org/projects/arterialatlas
+License: Creative Commons Attribution-ShareAlike 4.0 International
+https://creativecommons.org/licenses/by-sa/4.0/
+Distributed WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+Citation: Liu CF, et al. Sci Data 10, 74 (2023). https://doi.org/10.1038/s41597-022-01923-0
+
+Changes: territories (ventricles removed) were merged into 8 per hemisphere,
+nonlinearly warped from FSL MNI152 to ICBM 2009c Nonlinear Symmetric space,
+and converted to label images and simplified surface meshes.
+The modified files (src/data/artery_labels.nii.gz, src/data/m/art_*.mz3) are
+distributed under CC BY-SA 4.0.

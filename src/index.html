@@ -27,7 +27,6 @@
     <section class="m-lesion p-paint">
     <div class="tools" id="tool">
       <button data-t="brush" aria-pressed="true">ブラシ</button>
-      <button data-t="lasso" aria-pressed="false">囲む</button>
       <button data-t="erase" aria-pressed="false">消す</button>
       <button id="undo">戻す</button>
       <button id="zoom">拡大</button>
@@ -43,6 +42,10 @@
     <h2>重なった部位 <small id="amount"></small></h2>
     <div id="hits"></div>
     <label><input id="est" type="checkbox" checked> 断面の間を推定する <small id="estOut"></small></label>
+    <h2>養う血管 <small>塗った範囲のうちの割合</small></h2>
+    <div id="arts"></div>
+    <details class="q"><summary>血管の見方</summary><p>脳梗塞1,298例の広がりなどから作られた、平均的な支配域の地図との重なりです(Liu 2023)。境目には個人差があり、詰まった血管を当てるものではありません。血管そのものの形や走り方も示していません。</p>
+    <p>内包後脚は、レンズ核線条体動脈と前脈絡叢動脈の両方が養い、分かれ方には個人差があります(<a href="https://doi.org/10.1007/s10143-024-02781-7" target="_blank" rel="noopener">Ülkü 2024、解剖20半球、要旨だけ確認</a>/<a href="https://doi.org/10.5692/clinicalneurol.60.cn-001408" target="_blank" rel="noopener">山本 2020、総説、要旨だけ確認</a>)。</p></details>
     <h2>症状の候補 <small id="domNow"></small></h2>
     <details id="clsBox"><summary>分類で絞る</summary><div class="row" id="classes"></div></details>
     <div id="cands"></div>

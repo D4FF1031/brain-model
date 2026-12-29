@@ -135,7 +135,7 @@ async function importTable(name, text, onlyId) {
   if (t.error) { await ask(`<h2>読み込めませんでした</h2><p>${esc(name)}</p><p>${esc(t.error)}</p>${t.errors?.length ? list(t.errors) : ''}`, [['', '閉じる']]); return }
   const old = store.mem.tables.get(t.id)
   const unknown = [...new Set(t.rows.flatMap((r) => r.部位.filter((p) => !p.id).map((p) => p.元)))]
-  const opts = conf.分類の順.map((g) => `<optgroup label="${g}">${regions().filter((s) => s.分類 === g).map((s) => `<option value="${s.id}">${s.名前}</option>`).join('')}</optgroup>`).join('')
+  const opts = conf.分類の順.filter((g) => parts().some((s) => s.分類 === g)).map((g) => `<optgroup label="${g}">${parts().filter((s) => s.分類 === g).map((s) => `<option value="${s.id}">${s.名前}</option>`).join('')}</optgroup>`).join('')
   const picks = {}
   if (old || unknown.length || t.errors.length || t.notes.length) {
     $('dlg').onchange = (e) => { if (e.target.dataset.u !== undefined) picks[unknown[e.target.dataset.u]] = e.target.value }

@@ -7,6 +7,7 @@
   data/n2c_*  FSLのMNI152 → 2009c対称 の位置合わせ (ANTs SyN)
   human.tt.gz, human.txt             HCP1065 線維
   jhu/data/atlases/JHU/JHU-ICBM-labels-1mm.nii.gz
+  ArterialAtlas.nii          動脈支配域(配布元の data/Atlas_182/ のもの)
 座標はすべて RAS(x が正 = 本人の右)。
 """
 import gzip, json, os, shutil, struct, sys
@@ -96,13 +97,26 @@ for i in range(1, 51):
         report[f'jhu_{i}'] = dict(中心=c, 移動mm=round(float(np.linalg.norm(before - c)), 2),
                                   体積mm3=[int((J0 == i).sum()), int((jw == i).sum())])
 
-# 4. 各部位の立体と中心(部位の一覧は src/config/structures.json の「番号」)
 conf = json.load(open(os.path.join(OUT, '..', 'config', 'structures.json')))
+# 3b. 養う血管の領域。配布ファイルは座標の原点が抜けているので、FSLのMNI152(1mm)の原点を入れる
+a0 = np.asarray(nib.load(f'{W}/ArterialAtlas.nii').dataobj)[..., 0].astype(np.uint8)
+FSL = np.array([[-1, 0, 0, 90], [0, 1, 0, -126], [0, 0, 1, -72], [0, 0, 0, 1.]])
+im = nib.Nifti1Image(a0, FSL); im.set_sform(FSL, 4); im.set_qform(FSL, 4); nib.save(im, f'{W}/data/art_fsl.nii.gz')
+a1 = ants.apply_transforms(ref, ants.image_read(f'{W}/data/art_fsl.nii.gz'), [f'{W}/data/n2c_1Warp.nii.gz', f'{W}/data/n2c_0GenericAffine.mat'],
+                           interpolator='genericLabel').numpy().round().astype(np.uint8)
+aw = np.zeros_like(a1)
+for s in conf['構造']:
+    if s.get('血管'):
+        for side, n in s['番号'].items():
+            aw[np.isin(a1, s['元の番号'][side])] = n
+save_labels(aw, 'artery_labels')
+
+# 4. 各部位の立体と中心(部位の一覧は src/config/structures.json の「番号」)
 shutil.rmtree(f'{OUT}/m', ignore_errors=True); os.makedirs(f'{OUT}/m')
 centers = {}
 for s in conf['構造']:
     for side, n in s.get('番号', {}).items():
-        m = (lab if s['出典'] == 'CerebrA' else jw) == n
+        m = {'CerebrA': lab, 'JHU': jw, 'ART': aw}[s['出典']] == n
         k = f"{s['id']}_{'R' if side == '右' else 'L'}"
         size = int(m.sum())
         mesh(m, f'm/{k}', 0.5 if size < 1500 else 0.7, int(np.clip(size * 0.5, 1200, 5000)))

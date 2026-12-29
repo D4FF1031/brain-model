@@ -47,6 +47,9 @@ function ask(html, buttons) {
   })
 }
 
+// 多いときは上位5件だけを出し、残りは畳む
+const more = (a) => a.slice(0, 5).join('') + (a.length > 5 ? `<details><summary>もっと見る(あと${a.length - 5}件)</summary>${a.slice(5).join('')}</details>` : '')
+
 // ---- CSV ----
 function decode(buf) {
   try { return new TextDecoder('utf-8', { fatal: true }).decode(buf) } catch { return new TextDecoder('shift_jis').decode(buf) } // Excelの保存形式の両方に対応
@@ -182,8 +185,10 @@ function updateCandidates() {
   const nameOf = (id) => conf.構造.find((s) => s.id === id).名前
   const on = [...store.mem.tables.values()].filter((t) => t.オン)
   const cls = [...new Set(on.flatMap((t) => t.行.map((r) => r.分類)))]
-  $('classes').innerHTML = cls.length ? '分類 ' + cls.map((c) => `<button data-c="${esc(c)}" aria-pressed="${!settings.off.has(c)}">${esc(c)}</button>`).join('') : ''
-  if (!on.length) { $('cands').innerHTML = '<p class="hint">症状の表がまだありません。下の「表を読み込む」から入れてください。</p>'; return }
+  $('domNow').textContent = `優位半球:${settings.dom}`
+  $('clsBox').hidden = cls.length < 2
+  $('classes').innerHTML = cls.length ? cls.map((c) => `<button data-c="${esc(c)}" aria-pressed="${!settings.off.has(c)}">${esc(c)}</button>`).join('') : ''
+  if (!on.length) { $('cands').innerHTML = '<p class="hint">症状の表がまだありません。「表・保存・設定」から読み込めます。</p>'; return }
   const hits = lesionHits.filter((h) => h.割合 >= thr)
   if (!hits.length) { $('cands').innerHTML = '<p class="hint">塗ると、ここに出典ごとの候補が出ます。</p>'; return }
   const over = (id, d) => lesionHits.find((h) => h.s.id === id && h.d === d)?.割合 ?? 0
@@ -196,20 +201,23 @@ function updateCandidates() {
       m.flat().forEach(([id, d]) => used.add(id + d))
       if (!m.length) return []
       if (settings.off.has(r.分類)) { hiddenCount++; return [] }
-      return [`<div class="cand"><p><b>${esc(r.症状)}</b></p>
-        <p><span class="tag">${esc(r.分類)}</span><span class="tag">${r.条件の種類}</span>${r.優位半球の条件 !== '問わない' ? `<span class="tag">${r.優位半球の条件}半球</span>` : ''}${r.確認 === '未確認' ? '<span class="tag un">未確認</span>' : ''}</p>
+      const page = r.ページ ? `p.${r.ページ.replace(/^pp?\.\s*/, '')}` : 'ページは「くわしく」'
+      return [`<div class="cand"><p><b>${esc(r.症状)}</b>${r.確認 === '未確認' ? ' <span class="tag un">未確認</span>' : ''}</p>
+        <details><summary>${m.map((h) => h.map(([id, d]) => `${d} ${nameOf(id)}`).join(' + ')).join(' / ')}|${esc(page)}</summary>
+        <p>分類:${esc(r.分類)}、条件:${r.条件の種類}${r.優位半球の条件 !== '問わない' ? `・${r.優位半球の条件}半球` : ''}</p>
         ${r.補足 ? `<p>${esc(r.補足)}</p>` : ''}
-        <small>重なり:${m.map((h) => h.map(([id, d, v]) => `${d} ${nameOf(id)} ${pct(v)}`).join(' + ')).join(' / ')}<br>${esc(cite(r))}(行ID ${esc(r.行ID)})${r.部位.some((p) => p.選択) ? '<br>部位は、読み込み時に手で選んだもの' : ''}</small></div>`]
+        <p>重なり:${m.map((h) => h.map(([id, d, v]) => `${d} ${nameOf(id)} ${pct(v)}`).join(' + ')).join(' / ')}</p>
+        <p>${esc(cite(r))}(行ID ${esc(r.行ID)})${r.部位.some((p) => p.選択) ? '<br>部位は、読み込み時に手で選んだもの' : ''}</p></details></div>`]
     })
     const rest = hits.filter((h) => !used.has(h.s.id + h.d))
     const listed = new Set(rows.flatMap((r) => r.部位.map((p) => p.id)))
     const say = (a) => a.map((h) => `${h.d} ${h.s.名前}`).join('、')
     const none = rest.filter((h) => !listed.has(h.s.id)); const cond = rest.filter((h) => listed.has(h.s.id))
     return `<div class="src"><h3>${t.id.startsWith('ダミー') ? '<span class="tag dm">偽物</span>' : ''}${esc(t.書名)}</h3>
-      ${found.join('') || '<p>条件に合う行はありません。</p>'}
+      ${more(found) || '<p>条件に合う行はありません。</p>'}
       ${hiddenCount ? `<p><small>分類の絞り込みで${hiddenCount}行を隠しています。</small></p>` : ''}
-      ${cond.length ? `<p><small><b>条件に合う行なし:</b>${say(cond)}(表にはあるが、左右・優位半球・組合せの条件が合わない)</small></p>` : ''}
-      ${none.length ? `<p><small><b>表に記載なし:</b>${say(none)}</small></p>` : ''}
+      ${cond.length ? `<details><summary>条件に合う行なし:${cond.length}か所</summary><p>${say(cond)}</p><p>表にはありますが、左右・優位半球・組合せの条件が合いません。</p></details>` : ''}
+      ${none.length ? `<details><summary>表に記載なし:${none.length}か所</summary><p>${say(none)}</p></details>` : ''}
       ${held ? `<p><small>部位が決まっていない「保留」の行が${held}行あり、照合に使っていません。</small></p>` : ''}</div>`
   }).join('')
 }

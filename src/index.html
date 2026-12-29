@@ -22,38 +22,62 @@
     <p id="status" role="status">データを読み込んでいます…</p>
   </section>
   <aside>
-    <section class="m-lesion">
-    <h2>塗る</h2>
-    <div class="row" id="tool">
+    <nav id="panes" class="m-lesion"><button data-pane="paint" aria-pressed="true">塗る</button><button data-pane="result" aria-pressed="false">結果</button><button data-pane="save" aria-pressed="false">表・保存・設定</button></nav>
+
+    <section class="m-lesion p-paint">
+    <div class="tools" id="tool">
       <button data-t="brush" aria-pressed="true">ブラシ</button>
-      <button data-t="lasso" aria-pressed="false">囲んで塗る</button>
-      <button data-t="erase" aria-pressed="false">消しゴム</button>
-      <button data-t="move" aria-pressed="false">十字を動かす</button>
+      <button data-t="lasso" aria-pressed="false">囲む</button>
+      <button data-t="erase" aria-pressed="false">消す</button>
+      <button id="undo">戻す</button>
+      <button id="zoom">拡大</button>
     </div>
-    <div class="slider"><label for="bs">ブラシの太さ <output id="bsOut"></output></label><div><button data-step="bs" data-by="-1" aria-label="細く">−</button><input id="bs" type="range" min="1" max="40" value="8"><button data-step="bs" data-by="1" aria-label="太く">+</button></div></div>
-    <div class="slider"><label for="th">一度に塗る厚み <output id="thOut"></output></label><div><button data-step="th" data-by="-2" aria-label="薄く">−</button><input id="th" type="range" min="1" max="21" step="2" value="5"><button data-step="th" data-by="2" aria-label="厚く">+</button></div></div>
-    <p class="hint">厚みは、いまの断面をまん中にして前後の断面にも同時に塗る幅です。脳の外には塗られません。</p>
-    <div class="row"><button id="undo">元に戻す</button><button id="clear">全部消す</button></div>
-    <h2>塗る断面</h2>
-    <div class="row" id="plane">
-      <button data-p="z" aria-pressed="true">軸位断</button>
-      <button data-p="y" aria-pressed="false">冠状断</button>
-      <button data-p="x" aria-pressed="false">矢状断</button>
-      <button data-p="all" aria-pressed="false">3断面</button>
-    </div>
-    <div class="row" id="slice">断面 <button data-n="-5">−5mm</button><button data-n="-1">−1mm</button><button data-n="1">+1mm</button><button data-n="5">+5mm</button></div>
-    <div class="row" id="zoom">拡大 <button data-z="1" aria-pressed="true">1倍</button><button data-z="2" aria-pressed="false">2倍</button><button data-z="3" aria-pressed="false">3倍</button></div>
-    <p class="hint">拡大は、黄色い十字の位置を中心に広がります。</p>
+    <div class="slider nav"><label for="lz">軸位断 <output id="lzOut"></output></label><div><button id="down" aria-label="下の断面へ">▼</button><span><span id="marks" aria-hidden="true"></span><input id="lz" type="range" min="-70" max="80" step="5"></span><button id="up" aria-label="上の断面へ">▲</button></div></div>
+    <div class="slider"><label for="bs">太さ <output id="bsOut"></output></label><div><button data-step="bs" data-by="-1" aria-label="細く">−</button><input id="bs" type="range" min="1" max="40" value="8"><button data-step="bs" data-by="1" aria-label="太く">+</button></div></div>
+    <details class="q"><summary>使い方</summary><p>軸位断に、とびとびに塗ると、間の断面を推定します。<b class="c1">赤</b>=自分で塗った範囲、<b class="c2">薄い黄</b>=推定した範囲です。推定した断面に塗る・消すと、その断面は自分で塗ったものとして直せます。</p>
+    <p>推定するのは、塗った断面どうしが20mm以内で、形が重なるか近いときだけです。塗った範囲より上や下へは広げません。形をなめらかにつなぐ計算で、実際の病巣の広がりを予測するものではありません。</p>
+    <p>マウスのホイールで断面が動きます。スマホは2本指で拡大・移動できます。冠状断と矢状断は見るだけで、押すとその位置へ移ります。</p></details>
+    </section>
+
+    <section class="m-lesion p-result">
+    <h2>重なった部位 <small id="amount"></small></h2>
+    <div id="hits"></div>
+    <label><input id="est" type="checkbox" checked> 断面の間を推定する <small id="estOut"></small></label>
+    <h2>症状の候補 <small id="domNow"></small></h2>
+    <details id="clsBox"><summary>分類で絞る</summary><div class="row" id="classes"></div></details>
+    <div id="cands"></div>
+    <details class="q"><summary>数字の見方</summary><p>割合は「その部位のうち、塗った範囲が占める割合」です。症状の重さではありません。灰白質と白質は別々の地図のため、同じ場所が両方で数えられることがあります。</p></details>
+    </section>
+
+    <section class="m-lesion p-save">
+    <h2>症状の表</h2>
+    <div id="tables"></div>
+    <div class="row"><button id="tblAdd">表を読み込む</button><button id="tblDummy">ダミーの表で試す</button></div>
+    <input id="tblFile" type="file" accept=".csv,text/csv" multiple hidden>
+    <details class="q"><summary>保存のしかた</summary><p>この端末のファイルを読み、このブラウザの中だけに保存します。どこにも送信しません。別の端末では、もう一度読み込んでください。</p></details>
+    <h2>病巣の保存</h2>
+    <div class="row"><input id="lesName" type="text" placeholder="名前(例:練習1)" maxlength="40" aria-label="保存する名前"><button id="lesSave">保存</button></div>
+    <p class="hint">患者さんの名前や番号は入れないでください。</p>
+    <div id="lesions"></div>
+    <div class="row"><button id="lesOut">ファイルに書き出す</button><button id="lesIn">ファイルから読み込む</button></div>
+    <input id="lesFile" type="file" accept=".json,application/json" hidden>
+    <p class="hint" id="lesNote"></p>
+    <div class="row"><button id="clear">塗った範囲を全部消す</button></div>
+    <h2>設定</h2>
+    <div class="row" id="dom">優位半球 <button data-d="左" aria-pressed="true">左</button><button data-d="右" aria-pressed="false">右</button></div>
+    <div class="row" id="gap">断面の間隔 <button data-g="5" aria-pressed="true">5mm</button><button data-g="1" aria-pressed="false">1mm</button></div>
+    <div class="slider"><label for="thr">照合に使う重なり <output id="thrOut"></output></label><div><button data-step="thr" data-by="-1" aria-label="下げる">−</button><input id="thr" type="range" min="1" max="50" value="1"><button data-step="thr" data-by="1" aria-label="上げる">+</button></div></div>
+    <label><input id="unv" type="checkbox" checked> 表の「未確認」の行も候補に出す</label>
     <label><input id="ovl" type="checkbox"> 「観察」で選んだ部位の色を重ねる</label>
     </section>
+
     <section class="m-view">
-    <h2>表示の切り替え</h2>
+    <h2>表示</h2>
     <div class="row" id="layout">
       <button data-v="multi" aria-pressed="true">3D+3断面</button>
       <button data-v="render" aria-pressed="false">3Dだけ</button>
       <button data-v="slices" aria-pressed="false">3断面だけ</button>
     </div>
-    <h2>3Dの向き</h2>
     <div class="row" id="views">
       <button data-a="180" data-e="5">前から</button>
       <button data-a="0" data-e="5">後ろから</button>
@@ -62,56 +86,33 @@
       <button data-a="0" data-e="90">上から</button>
     </div>
     <div class="slider"><label for="op">脳表面の濃さ <output id="opOut">15%</output></label><div><button data-step="op" data-by="-5" aria-label="薄く">−</button><input id="op" type="range" min="0" max="100" value="15"><button data-step="op" data-by="5" aria-label="濃く">+</button></div></div>
-    <label><input id="cut" type="checkbox"> 3Dの中に軸位断の画像を重ねる</label>
-    </section>
-    <h2>断面の位置</h2>
+    <details><summary>断面の位置と細かい表示</summary>
     <div class="slider"><label for="z">軸位断(下 ↔ 上) <output id="zOut"></output></label><div><button data-step="z" data-by="-1" aria-label="下へ">−</button><input id="z" type="range" min="-70" max="80"><button data-step="z" data-by="1" aria-label="上へ">+</button></div></div>
     <div class="slider"><label for="y">冠状断(後 ↔ 前) <output id="yOut"></output></label><div><button data-step="y" data-by="-1" aria-label="後ろへ">−</button><input id="y" type="range" min="-104" max="74"><button data-step="y" data-by="1" aria-label="前へ">+</button></div></div>
     <div class="slider"><label for="x">矢状断(左 ↔ 右) <output id="xOut"></output></label><div><button data-step="x" data-by="-1" aria-label="左へ">−</button><input id="x" type="range" min="-72" max="72"><button data-step="x" data-by="1" aria-label="右へ">+</button></div></div>
-    <label><input id="radio" type="checkbox" checked> 放射線科の向き(画面の左=本人の右)</label>
-    <section class="m-lesion">
-    <h2>重なった部位</h2>
-    <div class="slider"><label for="thr">照合に使う重なり <output id="thrOut"></output></label><div><button data-step="thr" data-by="-1" aria-label="下げる">−</button><input id="thr" type="range" min="1" max="50" value="1"><button data-step="thr" data-by="1" aria-label="上げる">+</button></div></div>
-    <div id="hits"></div>
-    <p class="hint">割合は「その部位のうち、塗った範囲が占める割合」です。症状の重さではありません。灰白質と白質は別々の地図のため、同じ場所が両方で数えられることがあります。</p>
-    <h2>症状の候補</h2>
-    <p class="notice2">学習用。症状の候補であり、診断には使わない</p>
-    <div class="row" id="dom">優位半球 <button data-d="左" aria-pressed="true">左</button><button data-d="右" aria-pressed="false">右</button></div>
-    <div class="row" id="classes"></div>
-    <label><input id="unv" type="checkbox" checked> 「未確認」の行も出す</label>
-    <div id="cands"></div>
-    <h2>症状の表</h2>
-    <div class="row"><button id="tblAdd">表を読み込む</button><button id="tblDummy">ダミーの表で試す</button></div>
-    <input id="tblFile" type="file" accept=".csv,text/csv" multiple hidden>
-    <p class="hint">この端末のファイルを読み、このブラウザの中だけに保存します。どこにも送信しません。別の端末では、もう一度読み込んでください。</p>
-    <div id="tables"></div>
-    <h2>病巣の保存</h2>
-    <div class="row"><input id="lesName" type="text" placeholder="名前(例:練習1)" maxlength="40" aria-label="保存する名前"><button id="lesSave">保存</button></div>
-    <p class="hint">患者さんの名前や番号は入れないでください。保存先はこのブラウザの中だけです。</p>
-    <div id="lesions"></div>
-    <div class="row"><button id="lesOut">ファイルに書き出す</button><button id="lesIn">ファイルから読み込む</button></div>
-    <input id="lesFile" type="file" accept=".json,application/json" hidden>
-    <p class="hint" id="lesNote"></p>
+    <label><input id="cut" type="checkbox"> 3Dの中に軸位断の画像を重ねる</label>
+    </details>
     </section>
+    <label id="radioRow" class="p-save"><input id="radio" type="checkbox" checked> 放射線科の向き(画面の左=本人の右)</label>
     <section class="m-view">
     <h2>構造</h2>
     <div class="row" id="side">
       <button data-s="両側" aria-pressed="true">両側</button>
       <button data-s="左" aria-pressed="false">左だけ</button>
       <button data-s="右" aria-pressed="false">右だけ</button>
+      <button id="hideAll">すべて消す</button>
     </div>
-    <p class="hint">「位置へ」を押すと、断面がその部位の中心へ移動します(「両側」のときは左の部位へ)。</p>
-    <div class="row"><button id="hideAll">すべての部位を消す</button></div>
     <div id="list"></div>
     <h2>働き・つながり</h2>
-    <p class="hint">複数の部位がつながって担う働きです。押すと開きます。</p>
     <div id="funcs"></div>
-    <p class="hint">論文は主にPubMedで探し、内容を短くまとめ直したものです。◎○△は、根拠の種類をもとにこのアプリの作成時に付けた目安で、論文の評価ではありません。ここにない働きは「まだ調べていない」もので、「働きがない」という意味ではありません。<br><span id="funcDate"></span></p>
-    </section>
-    <p class="warn">日本語の部位名は、大学が公開している資料と照合しました。日本解剖学会の用語集とは未照合です。「用語未確認」は、資料で名前を確認できていないものです。</p>
+    <details class="q"><summary>この欄の見方</summary><p>複数の部位がつながって担う働きです。論文は主にPubMedで探し、内容を短くまとめ直したものです。◎○△は、根拠の種類をもとにこのアプリの作成時に付けた目安で、論文の評価ではありません。ここにない働きは「まだ調べていない」もので、「働きがない」という意味ではありません。<br><span id="funcDate"></span></p></details>
+    <h2>このアプリについて</h2>
+    <details><summary>注意してほしいこと</summary>
     <p class="warn">部位の範囲は、右半球で作ったものを左へ反転しているため、左右の形の違いは学べません。</p>
     <p class="warn">線維はMRIからの推定で、実物の神経線維そのものではありません。平均脳のため、個人の脳とは形が異なります。</p>
+    <p class="warn">日本語の部位名は、大学が公開している資料と照合しました。日本解剖学会の用語集とは未照合です。「用語未確認」は、資料で名前を確認できていないものです。</p></details>
     <details><summary>データの出典と利用条件</summary><div id="sources"></div></details>
+    </section>
   </aside>
 </main>
 <dialog id="dlg"></dialog>

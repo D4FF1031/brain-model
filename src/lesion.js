@@ -1,66 +1,108 @@
 'use strict'
 // 病巣を塗り、部位・線維との重なりを調べる。画像とラベルはすべて同じ格子(193×229×193、1mm)
 const DIM = [193, 229, 193]
-const AXIS = { x: 0, y: 1, z: 2 }
 const SPACE = 'MNI152NLin2009cSym-1mm'
 const DRAFT = '\u0000下書き' // 自動保存の保存名(利用者の付ける名前と重ならない)
+const PLANE = DIM[0] * DIM[1]
+const MAX_GAP = 20 // これより離れた断面の間は推定しない(mm)
+const isNarrow = matchMedia('(max-width:760px)')
 let tool = 'brush'
-let plane = 'z'
-let zoom = 1
-let bitmap // 塗った範囲(1=塗った)
+let pane = 'paint'
+let gap = 5 // 断面の間隔(mm)
+let bitmap // 画面に出す範囲(0=なし、1=塗った、2=推定)
 let inside // 脳の中か
+// 塗った断面。断面番号 → {half: 厚みの半分(mm), px: その断面の塗り(0/1), n: マス数}。中身は書き換えず、必ず新しく作る
+let drawn = new Map()
 let undoStack = []
 let lesionHits = [] // {s:構造, d:側, 割合:%, 量:mm³ または 線の数}
 let totals = {}
 const lineVox = {} // 線維の1本ごとに通る格子の番号
 const pct = (v) => (v > 0 && v < 1 ? '1%未満' : `${Math.round(v)}%`)
 const vox = (i, j, k) => i + DIM[0] * (j + DIM[1] * k)
+const org = (k) => nv.volumes[0].matRAS[4 * k + 3] // 格子の番号0の位置(mm)
 
-// 変わった範囲だけを画像処理装置へ送る(全体を送ると塗るときに引っかかるため)
-function upload(lo, hi) {
+// 断面 z0〜z1 だけを画像処理装置へ送る(全体を送ると塗るときに引っかかるため)
+function upload(z0, z1) {
   const gl = nv.gl
   gl.activeTexture(gl.TEXTURE7)
   gl.bindTexture(gl.TEXTURE_3D, nv.drawTexture)
-  const set = (a, r, h, p, y, z) => { [[gl.UNPACK_ALIGNMENT, a], [gl.UNPACK_ROW_LENGTH, r], [gl.UNPACK_IMAGE_HEIGHT, h], [gl.UNPACK_SKIP_PIXELS, p], [gl.UNPACK_SKIP_ROWS, y], [gl.UNPACK_SKIP_IMAGES, z]].forEach(([k, v]) => gl.pixelStorei(k, v)) }
   const old = gl.getParameter(gl.UNPACK_ALIGNMENT)
-  set(1, DIM[0], DIM[1], lo[0], lo[1], lo[2])
-  gl.texSubImage3D(gl.TEXTURE_3D, 0, lo[0], lo[1], lo[2], hi[0] - lo[0] + 1, hi[1] - lo[1] + 1, hi[2] - lo[2] + 1, gl.RED, gl.UNSIGNED_BYTE, bitmap)
-  set(old, 0, 0, 0, 0, 0)
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
+  gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, z0, DIM[0], DIM[1], z1 - z0 + 1, gl.RED, gl.UNSIGNED_BYTE, bitmap.subarray(z0 * PLANE, (z1 + 1) * PLANE))
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, old)
   nv.drawScene()
 }
-const uploadAll = () => upload([0, 0, 0], DIM.map((n) => n - 1))
 
-// 平面 ax の上の形 test(a,b) を、厚みの分だけ塗る(または消す)。変えた格子を changed に入れる
-function stamp(ax, c, box, test, value, changed) {
-  const [a, b] = [0, 1, 2].filter((i) => i !== ax)
-  const half = (+$('th').value - 1) / 2
-  const clip = (v, i) => Math.max(0, Math.min(DIM[i] - 1, v))
-  const lo = []; const hi = []
-  lo[ax] = clip(c - half, ax); hi[ax] = clip(c + half, ax)
-  lo[a] = clip(Math.floor(box[0]), a); hi[a] = clip(Math.ceil(box[1]), a)
-  lo[b] = clip(Math.floor(box[2]), b); hi[b] = clip(Math.ceil(box[3]), b)
-  const p = []
-  for (p[b] = lo[b]; p[b] <= hi[b]; p[b]++) {
-    for (p[a] = lo[a]; p[a] <= hi[a]; p[a]++) {
-      if (!test(p[a], p[b])) continue
-      for (p[ax] = lo[ax]; p[ax] <= hi[ax]; p[ax]++) {
-        const i = vox(p[0], p[1], p[2])
-        if (bitmap[i] !== value && (!value || inside[i])) { bitmap[i] = value; changed.push(i) }
+// ---- 断面の間の推定 ----
+// 断面ごとに「ふちからの距離」(内側は正、外側は負)を求め、2枚の間でなめらかに混ぜる
+const distCache = new WeakMap()
+function signedDist(px) {
+  if (distCache.has(px)) return distCache.get(px)
+  const [nx, ny] = DIM
+  const edt = (on) => { // 値が on のマスまでの距離の2乗
+    const f = new Float64Array(PLANE)
+    for (let i = 0; i < PLANE; i++) f[i] = px[i] === on ? 0 : 1e9
+    const line = (n, at) => {
+      const g = new Float64Array(n); const v = new Int32Array(n); const z = new Float64Array(n + 1)
+      for (let q = 0; q < n; q++) g[q] = f[at(q)]
+      let k = 0
+      z[0] = -Infinity; z[1] = Infinity
+      for (let q = 1; q < n; q++) {
+        let s
+        do { const p = v[k]; s = (g[q] + q * q - g[p] - p * p) / (2 * (q - p)) } while (s <= z[k] && --k >= 0)
+        k++; v[k] = q; z[k] = s; z[k + 1] = Infinity
       }
+      k = 0
+      for (let q = 0; q < n; q++) { while (z[k + 1] < q) k++; f[at(q)] = (q - v[k]) ** 2 + g[v[k]] }
     }
+    for (let x = 0; x < nx; x++) line(ny, (q) => x + q * nx)
+    for (let y = 0; y < ny; y++) line(nx, (q) => y * nx + q)
+    return f
   }
-  upload(lo, hi)
+  const a = edt(0); const b = edt(1)
+  const d = new Float32Array(PLANE)
+  for (let i = 0; i < PLANE; i++) d[i] = Math.sqrt(a[i]) - Math.sqrt(b[i])
+  distCache.set(px, d)
+  return d
 }
 
-function commit(changed) {
-  if (!changed.length) return
-  undoStack.push(Uint32Array.from(changed)) // 値は0か1なので、戻すときは反転する
+// 塗った断面から、画面に出す範囲(bitmap)を作り直す
+function build() {
+  bitmap.fill(0)
+  const keys = [...drawn.keys()].sort((a, b) => a - b)
+  const est = $('est').checked
+  for (let z = 0; z < DIM[2]; z++) {
+    // 塗った断面は、断面の厚みの分だけ同じ形とみなす
+    const near = keys.filter((k) => Math.abs(k - z) <= drawn.get(k).half).sort((a, b) => Math.abs(a - z) - Math.abs(b - z))[0]
+    const o = z * PLANE
+    if (near !== undefined) {
+      const { px } = drawn.get(near)
+      for (let i = 0; i < PLANE; i++) if (px[i] && inside[o + i]) bitmap[o + i] = 1
+      continue
+    }
+    const b = keys.findIndex((k) => k > z)
+    if (!est || b < 1) continue
+    const [k1, k2] = [keys[b - 1], keys[b]]; const [A, B] = [drawn.get(k1), drawn.get(k2)]
+    if (k2 - k1 > MAX_GAP || !A.n || !B.n) continue
+    const t = (z - k1 - A.half) / (k2 - B.half - k1 - A.half)
+    const d1 = signedDist(A.px); const d2 = signedDist(B.px)
+    for (let i = 0; i < PLANE; i++) if ((1 - t) * d1[i] + t * d2[i] > 0 && inside[o + i]) bitmap[o + i] = 2
+  }
+  upload(0, DIM[2] - 1)
+}
+
+// 変更を記録し、推定と結果を作り直す
+function commit(next) {
+  undoStack.push(drawn)
   if (undoStack.length > 50) undoStack.shift()
+  drawn = next
   afterChange()
 }
 
 let timer
 function afterChange() {
+  build()
+  renderMarks()
   $('undo').disabled = !undoStack.length
   clearTimeout(timer)
   timer = setTimeout(() => { measure(); store.set('lesions', DRAFT, encode()) }, 120)
@@ -70,10 +112,11 @@ function afterChange() {
 function measure() {
   const vols = Object.entries(labelVols)
   const count = Object.fromEntries(vols.map(([k]) => [k, new Uint32Array(256)]))
-  let all = 0; let free = 0
+  let all = 0; let free = 0; let guess = 0
   for (let i = 0; i < bitmap.length; i++) {
     if (!bitmap[i]) continue
     all++
+    if (bitmap[i] === 2) guess++
     let any = false
     for (const [k, v] of vols) { const n = v.img[i]; if (n) { count[k][n]++; any = true } }
     if (!any) free++
@@ -92,24 +135,23 @@ function measure() {
     }
   }
   lesionHits.sort((a, b) => b.割合 - a.割合)
-  renderHits(all, free)
+  renderHits(all, free, guess)
   updateCandidates()
 }
 
-function renderHits(all, free) {
-  if (!all) { $('hits').innerHTML = '<p class="hint">まだ塗られていません。</p>'; return }
-  const thr = +$('thr').value
+function renderHits(all, free, guess) {
   const cm = (n) => `${(n / 1000).toFixed(n < 1000 ? 2 : 1)}cm³`
-  const row = (h) => `<div class="hit"><span><b>${h.d}</b> ${h.s.名前}${h.s.種類 === '模式図' ? '【模式図】' : ''}</span><span>${pct(h.割合)}</span><small>${h.本 ? `線維 ${h.本}本のうち${h.量}本が通る` : cm(h.量)}</small><i><b style="width:${Math.max(1, h.割合)}%"></b></i></div>`
-  const part = (t, a) => (a.length ? `<h2>${t}</h2>${a.map(row).join('')}` : '')
+  $('amount').textContent = all ? cm(all) : ''
+  $('estOut').textContent = guess ? `(いまは全体の${pct((100 * guess) / all)}が推定)` : ''
+  if (!all) { $('hits').innerHTML = '<p class="hint">塗ると、ここに部位が出ます。</p>'; return }
+  const thr = +$('thr').value
+  const row = (h) => `<div class="hit"><span><b>${h.d}</b> ${h.s.名前}${h.s.種類 === '模式図' ? '【模式図】' : ''}${h.本 ? ' <small>線維</small>' : ''}</span><span>${pct(h.割合)}</span><i><b style="width:${Math.max(1, h.割合)}%"></b></i></div>`
   const main = lesionHits.filter((h) => h.割合 >= thr); const few = lesionHits.filter((h) => h.割合 < thr)
   const fn = funcs.働き.filter((w) => main.some((h) => w.部位.includes(h.s.id)))
-  $('hits').innerHTML = `<p>塗った量:${cm(all)}</p>` +
-    part('線維', main.filter((h) => h.本)) + part('部位', main.filter((h) => !h.本)) +
-    (main.length ? '' : `<p class="hint">重なりが${thr}%以上の部位はありません。</p>`) +
-    (few.length ? `<details><summary>わずかな重なり(${thr}%未満)${few.length}件</summary>${few.map(row).join('')}</details>` : '') +
-    (free ? `<p class="hint">塗った量のうち${pct((100 * free) / all)}は、部位の割り当てがない場所です。</p>` : '') +
-    (fn.length ? `<p class="hint">重なった部位を含む働き(障害されるという意味ではありません):</p><div class="row">${fn.map((w) => `<button data-func="${w.id}">${w.名前}</button>`).join('')}</div>` : '')
+  const rest = main.slice(5)
+  $('hits').innerHTML = (main.slice(0, 5).map(row).join('') || `<p class="hint">重なりが${thr}%以上の部位はありません。</p>`) +
+    (rest.length || few.length || free ? `<details><summary>もっと見る(あと${rest.length + few.length}件)</summary>${rest.map(row).join('')}${few.length ? `<p class="hint">わずかな重なり(${thr}%未満。症状の候補には使いません)</p>${few.map(row).join('')}` : ''}${free ? `<p class="hint">塗った量のうち${pct((100 * free) / all)}は、部位の割り当てがない場所です。</p>` : ''}</details>` : '') +
+    (fn.length ? `<details><summary>関連する働き(${fn.length}件)</summary><p class="hint">重なった部位を含む働きです。障害されるという意味ではありません。</p><div class="row">${fn.map((w) => `<button data-func="${w.id}">${w.名前}</button>`).join('')}</div></details>` : '')
 }
 
 // 線維の1本ごとに、通る格子を1mm未満の間隔で調べておく
@@ -135,7 +177,7 @@ async function prepareLines(s, d) {
   lineVox[key(s, d)] = out
 }
 
-// ---- 塗る操作 ----
+// ---- 塗る操作(塗れるのは軸位断だけ) ----
 const ratio = () => $('gl').width / $('gl').clientWidth
 function tileAt(x, y) {
   const r = ratio()
@@ -146,43 +188,109 @@ function voxAt(x, y) {
   const f = nv.canvasPos2frac([x * r, y * r])
   return f[0] < 0 ? null : [0, 1, 2].map((i) => f[i] * DIM[i] - 0.5)
 }
-const tileAxis = (t) => ({ [SLICE_TYPE.AXIAL]: 2, [SLICE_TYPE.CORONAL]: 1, [SLICE_TYPE.SAGITTAL]: 0 }[nv.screenSlices[t]?.axCorSag])
+const isAxial = (t) => nv.screenSlices[t]?.axCorSag === SLICE_TYPE.AXIAL
+const mmAt = (x, y) => voxAt(x, y)?.map((v, i) => v + org(i))
+const canPaint = () => !(isNarrow.matches && pane !== 'paint')
+
+// 断面の位置を、選んだ間隔に合わせて移動する
+function goTo(p) {
+  const z = Math.max(-70, Math.min(80, Math.round(p[2] / gap) * gap))
+  moveTo([Math.round(p[0]), Math.round(p[1]), z])
+  $('lz').value = z
+  $('lzOut').value = `${z}mm`
+}
+const step = (n) => goTo([pos[0], pos[1], pos[2] + n * gap])
+
+function renderMarks() {
+  const at = (z) => (100 * (z + org(2) + 70)) / 150
+  const out = []
+  for (let z = 0; z < DIM[2]; z++) {
+    let v = 0
+    for (let i = z * PLANE; i < (z + 1) * PLANE && v !== 1; i++) if (bitmap[i]) v = bitmap[i]
+    const last = out.at(-1)
+    if (last && last.v === v) last.b = z
+    else out.push({ v, a: z, b: z })
+  }
+  $('marks').innerHTML = out.filter((o) => o.v).map((o) => `<i class="${o.v === 2 ? 'e' : ''}" style="left:${at(o.a - 0.5)}%;width:${(100 * (o.b - o.a + 1)) / 150}%"></i>`).join('')
+}
+
+function setPan(p, z) {
+  nv.setPan2Dxyzmm(z <= 1.02 ? [0, 0, 0, 1] : [...p, z])
+  $('zoom').textContent = z <= 1.02 ? '拡大' : `${Math.round(z * 10) / 10}倍`
+}
 
 function bindPad() {
   const pad = $('pad')
+  const fingers = new Map()
   let st = null // 塗っている最中の情報
+  let pinch = null // 2本指の操作
   const at = (e) => { const b = pad.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top] }
   const cursor = ([x, y]) => {
+    if (!canPaint() || !isAxial(tileAt(x, y))) { pad.innerHTML = ''; return }
     if (tool === 'lasso') { pad.innerHTML = st ? `<polyline points="${st.scr.map((p) => p.join()).join(' ')}"/>` : `<circle cx="${x}" cy="${y}" r="3"/>`; return }
-    const a = voxAt(x, y); const b = voxAt(x + 8, y)
-    const mm = a && b ? Math.hypot(...a.map((v, i) => v - b[i])) / 8 : 0
+    const a = voxAt(x, y); const b = voxAt(x + 4, y)
+    const mm = a && b ? Math.hypot(...a.map((v, i) => v - b[i])) / 4 : 0
     pad.innerHTML = mm ? `<circle cx="${x}" cy="${y}" r="${$('bs').value / 2 / mm}"/>` : ''
+  }
+  // test に当てはまるマスを、いまの断面だけ塗る(または消す)
+  const fill = (x0, x1, y0, y1, test, value) => {
+    const o = st.z * PLANE
+    for (let y = Math.max(0, Math.floor(y0)); y <= Math.min(DIM[1] - 1, Math.ceil(y1)); y++) {
+      for (let x = Math.max(0, Math.floor(x0)); x <= Math.min(DIM[0] - 1, Math.ceil(x1)); x++) {
+        const i = x + y * DIM[0]
+        if (st.px[i] !== value && inside[o + i] && test(x, y)) { st.px[i] = value; bitmap[o + i] = value; st.changed = true }
+      }
+    }
+    upload(st.z, st.z)
   }
   // 前の点からいまの点までの線分から、半径の内側にあるマスを塗る
   const dab = (v) => {
-    const [a, b] = [0, 1, 2].filter((i) => i !== st.ax)
     const r = $('bs').value / 2
     const p = st.last ?? v
-    const dx = v[a] - p[a]; const dy = v[b] - p[b]; const len = dx * dx + dy * dy
-    const near = [Math.round(v[a]), Math.round(v[b])] // 細いブラシでも、中心の1マスは必ず塗る
-    const test = (i, j) => {
-      const t = len ? Math.max(0, Math.min(1, ((i - p[a]) * dx + (j - p[b]) * dy) / len)) : 0
-      return (i - p[a] - t * dx) ** 2 + (j - p[b] - t * dy) ** 2 <= r * r || (i === near[0] && j === near[1])
-    }
-    stamp(st.ax, st.c, [Math.min(p[a], v[a]) - r, Math.max(p[a], v[a]) + r, Math.min(p[b], v[b]) - r, Math.max(p[b], v[b]) + r], test, tool === 'erase' ? 0 : 1, st.changed)
+    const dx = v[0] - p[0]; const dy = v[1] - p[1]; const len = dx * dx + dy * dy
+    const near = [Math.round(v[0]), Math.round(v[1])] // 細いブラシでも、中心の1マスは必ず塗る
+    fill(Math.min(p[0], v[0]) - r, Math.max(p[0], v[0]) + r, Math.min(p[1], v[1]) - r, Math.max(p[1], v[1]) + r, (x, y) => {
+      const t = len ? Math.max(0, Math.min(1, ((x - p[0]) * dx + (y - p[1]) * dy) / len)) : 0
+      return (x - p[0] - t * dx) ** 2 + (y - p[1] - t * dy) ** 2 <= r * r || (x === near[0] && y === near[1])
+    }, tool === 'erase' ? 0 : 1)
     st.last = v
   }
+  const cancel = () => { if (st) { st = null; build() } pad.innerHTML = '' }
+  const mid = () => { const [a, b] = [...fingers.values()]; return { c: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], d: Math.hypot(a[0] - b[0], a[1] - b[1]) } }
+
   pad.addEventListener('pointerdown', (e) => {
-    if (e.button || st) return
-    const p = at(e); const tile = tileAt(...p); const ax = tileAxis(tile); const v = voxAt(...p)
-    if (ax === undefined || !v) return
+    if (e.button) return
+    const p = at(e); const tile = tileAt(...p); const v = voxAt(...p)
     e.preventDefault()
     pad.setPointerCapture(e.pointerId)
-    st = { id: e.pointerId, tile, ax, c: Math.round(pos[ax] - nv.volumes[0].matRAS[4 * ax + 3]), changed: [], last: null, scr: [p], poly: [v] }
+    fingers.set(e.pointerId, p)
+    if (fingers.size === 2) {
+      cancel()
+      const m = mid()
+      const p0 = mmAt(...m.c); const p1 = mmAt(m.c[0] + 10, m.c[1] + 10)
+      if (!p0 || !p1 || !isAxial(tileAt(...m.c))) return
+      const [px, py, , z] = nv.scene.pan2Dxyzmm
+      // 拡大していないときの画像での、指の位置(mm)と、1画素あたりの移動量
+      pinch = { d: m.d, c: m.c, m: p0, z, b: [p0[0] * z + px, p0[1] * z + py], k: [((p1[0] - p0[0]) * z) / 10, ((p1[1] - p0[1]) * z) / 10] }
+      return
+    }
+    if (fingers.size > 1 || tile < 0 || !v) return
+    if (!canPaint() || !isAxial(tile)) return goTo(mmAt(...p)) // 冠状断・矢状断は、押した位置へ移るだけ
+    const z = pos[2] - org(2)
+    // 推定した断面に手を入れるときは、推定の形から始める
+    const px = drawn.has(z) ? drawn.get(z).px.slice() : bitmap.slice(z * PLANE, (z + 1) * PLANE).map((q) => (q ? 1 : 0))
+    st = { id: e.pointerId, tile, z, px, changed: false, last: null, scr: [p], poly: [v] }
     if (tool !== 'lasso') dab(v)
     cursor(p)
   })
   pad.addEventListener('pointermove', (e) => {
+    if (fingers.has(e.pointerId)) fingers.set(e.pointerId, at(e))
+    if (pinch && fingers.size === 2) {
+      const m = mid(); const b = [0, 1].map((i) => pinch.b[i] + (m.c[i] - pinch.c[i]) * pinch.k[i])
+      const z = Math.max(1, Math.min(6, (pinch.z * m.d) / pinch.d))
+      setPan([b[0] - pinch.m[0] * z, b[1] - pinch.m[1] * z, pos[2] * (1 - z)], z)
+      return
+    }
     if (st && e.pointerId !== st.id) return
     for (const ev of (st && e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e])) {
       const p = at(ev)
@@ -194,59 +302,75 @@ function bindPad() {
     cursor(at(e))
   })
   const end = (e) => {
+    fingers.delete(e.pointerId)
+    if (fingers.size < 2) pinch = null
     if (!st || e.pointerId !== st.id) return
-    const s = st
-    st = null
-    if (tool === 'lasso' && s.poly.length > 2 && e.type === 'pointerup') {
-      const [a, b] = [0, 1, 2].filter((i) => i !== s.ax)
-      const P = s.poly.map((v) => [v[a], v[b]])
+    if (tool === 'lasso' && st.poly.length > 2 && e.type === 'pointerup') {
+      const P = st.poly
       const X = P.map((q) => q[0]); const Y = P.map((q) => q[1])
       const inPoly = (x, y) => { let r = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > y) !== (P[j][1] > y) && x < ((P[j][0] - P[i][0]) * (y - P[i][1])) / (P[j][1] - P[i][1]) + P[i][0]) r = !r; return r }
-      stamp(s.ax, s.c, [Math.min(...X), Math.max(...X), Math.min(...Y), Math.max(...Y)], inPoly, 1, s.changed)
+      fill(Math.min(...X), Math.max(...X), Math.min(...Y), Math.max(...Y), inPoly, 1)
     }
+    const s = st
+    st = null
     pad.innerHTML = ''
-    commit(s.changed)
-    if (plane === 'all') moveTo(s.poly[0].map((v, i) => Math.round(v) + nv.volumes[0].matRAS[4 * i + 3])) // 3断面のときは、塗った場所をほかの断面にも出す
+    if (!s.changed) return
+    const next = new Map(drawn)
+    const n = s.px.reduce((a, b) => a + b, 0)
+    next.delete(s.z)
+    // 全部消した断面は、上下の塗りにはさまれているときだけ「病巣なし」として残す(残さないと推定がまた埋めるため)
+    const ks = [...next.keys()].filter((k) => next.get(k).n)
+    const lo = Math.max(...ks.filter((k) => k < s.z)); const hi = Math.min(...ks.filter((k) => k > s.z))
+    if (n || hi - lo <= MAX_GAP) next.set(s.z, { half: gap === 5 ? 2 : 0, px: s.px, n })
+    commit(next)
+    const c = s.poly.at(-1)
+    moveTo([Math.round(c[0] + org(0)), Math.round(c[1] + org(1)), pos[2]]) // 塗った場所を、冠状断と矢状断にも出す
   }
   pad.addEventListener('pointerup', end)
-  pad.addEventListener('pointercancel', end)
+  pad.addEventListener('pointercancel', (e) => { fingers.delete(e.pointerId); pinch = null; cancel() })
   pad.addEventListener('pointerleave', () => { if (!st) pad.innerHTML = '' })
-  pad.addEventListener('wheel', (e) => { e.preventDefault(); step(Math.sign(e.deltaY) * -1, tileAxis(tileAt(...at(e)))) }, { passive: false })
-}
-
-function step(n, ax = AXIS[plane] ?? 2) {
-  const p = [...pos]
-  const el = $('xyz'[ax])
-  p[ax] = Math.max(+el.min, Math.min(+el.max, Math.round(p[ax]) + n))
-  moveTo(p)
-}
-
-function setZoom(z) {
-  zoom = z
-  for (const b of $('zoom').children) b.setAttribute('aria-pressed', +b.dataset.z === z)
-  nv.setPan2Dxyzmm([...pos.map((v) => (1 - z) * v), z])
+  let turn = 0
+  pad.addEventListener('wheel', (e) => {
+    e.preventDefault()
+    turn += e.deltaY
+    if (Math.abs(turn) < 40) return // タッチパッドで進みすぎないように
+    step(-Math.sign(turn)); turn = 0
+    cursor(at(e))
+  }, { passive: false })
 }
 
 // ---- 保存と読み込み ----
 function encode() {
-  const runs = []
-  for (let i = 0; i < bitmap.length; i++) if (bitmap[i]) { const s = i; while (bitmap[i]) i++; runs.push(s, i - s) }
-  return { 種類: 'brain-model病巣', 座標: SPACE, 範囲: runs }
+  const runs = []; const planes = []
+  for (const [z, { half, px }] of [...drawn].sort((a, b) => a[0] - b[0])) {
+    planes.push([z, half])
+    for (let i = 0; i < PLANE; i++) if (px[i]) { const s = i; while (i < PLANE && px[i]) i++; runs.push(z * PLANE + s, i - s) }
+  }
+  return { 種類: 'brain-model病巣', 座標: SPACE, 断面: planes, 範囲: runs }
 }
 
-// 読み込みも1回の操作として記録し、「元に戻す」で戻せるようにする
-function decodeInto(o) {
+// 断面の記録がない古い保存は、塗りのある断面をすべて1mmの厚みで読み込む
+function unpackLesion(o) {
+  const bad = () => { throw new Error('病巣ファイルの中身が壊れています。') }
   if (o?.種類 !== 'brain-model病巣' || o.座標 !== SPACE || !Array.isArray(o.範囲)) throw new Error('このアプリの病巣ファイルではありません。')
-  const next = new Uint8Array(bitmap.length)
+  const out = new Map()
+  const add = (z, half) => { if (!out.has(z)) out.set(z, { half, px: new Uint8Array(PLANE), n: 0 }); return out.get(z) }
+  for (const [z, half] of o.断面 ?? []) { if (!(Number.isInteger(z) && z >= 0 && z < DIM[2] && [0, 2].includes(half))) bad(); add(z, half) }
   for (let i = 0; i < o.範囲.length; i += 2) {
-    const [s, n] = [o.範囲[i], o.範囲[i + 1]]
-    if (!(Number.isInteger(s) && Number.isInteger(n) && s >= 0 && n > 0 && s + n <= next.length)) throw new Error('病巣ファイルの中身が壊れています。')
-    next.fill(1, s, s + n)
+    let [s, n] = [o.範囲[i], o.範囲[i + 1]]
+    if (!(Number.isInteger(s) && Number.isInteger(n) && s >= 0 && n > 0 && s + n <= bitmap.length)) bad()
+    while (n > 0) { // 断面をまたぐ範囲は分ける
+      const z = Math.floor(s / PLANE); const len = Math.min(n, (z + 1) * PLANE - s); const p = add(z, 0)
+      p.px.fill(1, s - z * PLANE, s - z * PLANE + len); p.n += len
+      s += len; n -= len
+    }
   }
-  const changed = []
-  for (let i = 0; i < next.length; i++) if (next[i] !== bitmap[i]) { bitmap[i] = next[i]; changed.push(i) }
-  uploadAll()
-  commit(changed)
+  return out
+}
+const openLesion = (o) => {
+  commit(unpackLesion(o)) // 「戻す」で、読み込む前に戻せる
+  const k = [...drawn].filter(([, v]) => v.n).map(([z]) => z).sort((a, b) => a - b)
+  if (k.length) goTo([pos[0], pos[1], k[k.length >> 1] + org(2)])
 }
 
 function renderLesions() {
@@ -267,7 +391,7 @@ function bindSave() {
   $('lesions').addEventListener('click', async (e) => {
     const { get, del } = e.target.dataset
     const n = names()[get ?? del]
-    if (get !== undefined) { decodeInto(store.mem.lesions.get(n)); $('lesName').value = n; $('lesNote').textContent = `「${n}」を読み込みました。「元に戻す」で前の状態に戻せます。` }
+    if (get !== undefined) { openLesion(store.mem.lesions.get(n)); $('lesName').value = n; $('lesNote').textContent = `「${n}」を読み込みました。「戻す」で前の状態に戻せます。` }
     if (del === undefined || await ask(`<h2>病巣の削除</h2><p>「${esc(n)}」を削除しますか?</p>`, [['ok', '削除する'], ['', 'やめる']]) !== 'ok') return
     await store.del('lesions', n)
     renderLesions()
@@ -285,7 +409,7 @@ function bindSave() {
   $('lesFile').addEventListener('change', async (e) => {
     const f = e.target.files[0]
     if (!f) return
-    try { decodeInto(JSON.parse(await f.text())); $('lesNote').textContent = `${f.name} を読み込みました。` } catch (err) { $('lesNote').textContent = '読み込めませんでした。' + (err instanceof SyntaxError ? 'このアプリの病巣ファイルではありません。' : err.message) }
+    try { openLesion(JSON.parse(await f.text())); $('lesNote').textContent = `${f.name} を読み込みました。` } catch (err) { $('lesNote').textContent = '読み込めませんでした。' + (err instanceof SyntaxError ? 'このアプリの病巣ファイルではありません。' : err.message) }
   })
 }
 
@@ -294,20 +418,30 @@ function setMode(m) {
   mode = m
   document.body.dataset.mode = m
   for (const b of $('tabs').children) b.setAttribute('aria-pressed', b.dataset.mode === m)
-  $('pad').toggleAttribute('hidden', m !== 'lesion' || tool === 'move')
+  $('pad').toggleAttribute('hidden', m !== 'lesion')
   nv.drawOpacity = m === 'lesion' ? 0.6 : 0
   nv.opts.crosshairWidth = m === 'lesion' ? 0.3 : 1 // 塗った場所が十字で隠れないように
-  if (m === 'lesion') setPlane(plane)
-  else { setZoom(1); $('layout').querySelector('[aria-pressed=true]').click() }
+  setPan([0, 0, 0], 1)
+  if (m === 'lesion') { setPane('paint'); goTo(pos) } else { nv.customLayout = []; $('layout').querySelector('[aria-pressed=true]').click() }
   paintSlices()
   document.querySelector('aside').scrollTop = 0
 }
 
-function setPlane(p) {
-  plane = p
-  for (const b of $('plane').children) b.setAttribute('aria-pressed', b.dataset.p === p)
-  nv.opts.multiplanarShowRender = SHOW_RENDER.NEVER
-  nv.setSliceType({ x: SLICE_TYPE.SAGITTAL, y: SLICE_TYPE.CORONAL, z: SLICE_TYPE.AXIAL }[p] ?? SLICE_TYPE.MULTIPLANAR)
+function setPane(p) {
+  pane = p
+  document.body.dataset.pane = p
+  for (const b of $('panes').children) b.setAttribute('aria-pressed', b.dataset.pane === p)
+  arrange()
+}
+
+// 軸位断を大きく置く。スマホで塗るときは軸位断だけ、それ以外は冠状断・矢状断も小さく並べる
+function arrange() {
+  if (mode !== 'lesion') return
+  const { AXIAL, CORONAL, SAGITTAL } = SLICE_TYPE
+  const w = isNarrow.matches ? 0.55 : 0.68
+  nv.setCustomLayout(isNarrow.matches && pane === 'paint'
+    ? [{ sliceType: AXIAL, position: [0, 0, 1, 1] }]
+    : [{ sliceType: AXIAL, position: [0, 0, w, 1] }, { sliceType: CORONAL, position: [w, 0, 1 - w, 0.5] }, { sliceType: SAGITTAL, position: [w, 0.5, 1 - w, 0.5] }])
 }
 
 async function initLesion() {
@@ -323,39 +457,44 @@ async function initLesion() {
   }
   nv.createEmptyDrawing()
   bitmap = nv.drawBitmap
-  nv.setDrawColormap({ R: [0, 255], G: [0, 60], B: [0, 60], A: [0, 255], I: [0, 1], labels: ['', '病巣'] })
+  nv.setDrawColormap({ R: [0, 255, 255], G: [0, 50, 224], B: [0, 50, 130], A: [0, 255, 170], I: [0, 1, 2], labels: ['', '塗った', '推定'] })
   nv.drawOpacity = 0
   await store.open()
   await Promise.all(regions().filter((s) => s.線維).flatMap((s) => SIDES.map((d) => prepareLines(s, d))))
   const draft = store.mem.lesions.get(DRAFT)
-  if (draft) try { decodeInto(draft); undoStack = [] } catch { /* 壊れた下書きは使わない */ }
+  if (draft) try { drawn = unpackLesion(draft) } catch { /* 壊れた下書きは使わない */ }
+  build(); renderMarks()
   $('undo').disabled = true
   measure(); renderTables(); renderLesions(); bindTables(); bindPad(); bindSave()
 
   $('tabs').addEventListener('click', (e) => { if (e.target.dataset.mode) setMode(e.target.dataset.mode) })
+  $('panes').addEventListener('click', (e) => { if (e.target.dataset.pane) { setPane(e.target.dataset.pane); document.querySelector('aside').scrollTop = 0 } })
+  isNarrow.addEventListener('change', arrange)
   $('tool').addEventListener('click', (e) => {
     if (!e.target.dataset.t) return
     tool = e.target.dataset.t
-    for (const b of $('tool').children) b.setAttribute('aria-pressed', b === e.target)
-    $('pad').toggleAttribute('hidden', tool === 'move')
+    for (const b of $('tool').querySelectorAll('[data-t]')) b.setAttribute('aria-pressed', b === e.target)
   })
-  $('plane').addEventListener('click', (e) => { if (e.target.dataset.p) setPlane(e.target.dataset.p) })
-  $('slice').addEventListener('click', (e) => { if (e.target.dataset.n) step(+e.target.dataset.n) })
-  $('zoom').addEventListener('click', (e) => { if (e.target.dataset.z) setZoom(+e.target.dataset.z) })
+  $('up').addEventListener('click', () => step(1))
+  $('down').addEventListener('click', () => step(-1))
+  $('lz').addEventListener('input', () => goTo([pos[0], pos[1], +$('lz').value]))
+  $('zoom').addEventListener('click', () => {
+    const z = { 1: 2, 2: 3 }[Math.round(nv.scene.pan2Dxyzmm[3])] ?? 1
+    setPan(pos.map((v) => (1 - z) * v), z)
+  })
+  $('gap').addEventListener('click', (e) => {
+    if (!e.target.dataset.g) return
+    gap = +e.target.dataset.g
+    $('lz').step = gap
+    for (const b of $('gap').children) b.setAttribute('aria-pressed', b === e.target)
+    goTo(pos)
+  })
   $('ovl').addEventListener('change', paintSlices)
-  $('undo').addEventListener('click', () => {
-    const u = undoStack.pop()
-    if (!u) return
-    for (const i of u) bitmap[i] ^= 1
-    uploadAll(); afterChange()
-  })
-  $('clear').addEventListener('click', () => {
-    const changed = []
-    for (let i = 0; i < bitmap.length; i++) if (bitmap[i]) { bitmap[i] = 0; changed.push(i) }
-    uploadAll(); commit(changed)
-  })
+  $('est').addEventListener('change', afterChange)
+  $('undo').addEventListener('click', () => { if (undoStack.length) { drawn = undoStack.pop(); afterChange() } })
+  $('clear').addEventListener('click', () => { if (drawn.size) { commit(new Map()); $('lesNote').textContent = '全部消しました。「塗る」の「戻す」で取り消せます。' } })
   $('hits').addEventListener('click', (e) => { if (e.target.dataset.func) { setMode('view'); openFunction(e.target.dataset.func) } })
-  const show = () => { $('bsOut').value = `${$('bs').value}mm`; $('thOut').value = `${$('th').value}mm`; $('thrOut').value = `${$('thr').value}%以上` }
-  for (const k of ['bs', 'th', 'thr']) $(k).addEventListener('input', () => { show(); if (k === 'thr') measure() })
+  const show = () => { $('bsOut').value = `${$('bs').value}mm`; $('thrOut').value = `${$('thr').value}%以上` }
+  for (const k of ['bs', 'thr']) $(k).addEventListener('input', () => { show(); if (k === 'thr') measure() })
   show()
 }

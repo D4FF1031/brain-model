@@ -163,7 +163,7 @@ async function centerOf(s) {
 }
 
 function buildList() {
-  $('list').innerHTML = conf.分類の順.map((g, i) => `<details${i < 3 ? ' open' : ''}><summary>${g} <output></output></summary>
+  $('list').innerHTML = conf.分類の順.map((g) => `<details><summary>${g} <output></output></summary>
     <div class="row"><button data-all="${g}">この分類を全部表示</button><button data-none="${g}">全部消す</button></div><ul>` +
     regions().filter((s) => s.分類 === g).map((s) => `<li><label><input type="checkbox" data-id="${s.id}"><span class="chip" style="background:rgb(${s.色})"></span>${s.名前}${s.種類 === '模式図' ? '【模式図】' : ''}${s.用語 === '未確認' ? '<small class="un">用語未確認</small>' : ''}${s.補足 ? `<small>${s.補足}</small>` : ''}</label>${funcLinks(s.id)}
       <button data-solo="${s.id}">これだけ</button><button data-go="${s.id}">位置へ</button></li>`).join('') + '</ul></details>').join('')

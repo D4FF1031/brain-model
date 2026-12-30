@@ -243,6 +243,34 @@ function buildFunctions() {
   })
 }
 
+// 部位と働きを、名前・別名・分類・補足から探す。空白で区切ると、すべてを含むものだけにする
+function bindFind() {
+  const norm = (t) => t.normalize('NFKC').toLowerCase()
+  const rows = [
+    ...regions().map((s) => [document.querySelector(`#list input[data-id="${s.id}"]`).closest('li'), [s.名前, ...(s.別名 ?? []), s.分類, s.補足 ?? '']]),
+    ...funcs.働き.map((w) => [document.querySelector(`#funcs [data-func="${w.id}"]`), [w.名前, w.ひとこと, w.流れ]])
+  ].map(([el, t]) => [el, norm(t.join('|')).replace(/ /g, '')])
+  const groups = [...document.querySelectorAll('#list > details')]
+  let opened = null // 探す前に開いていた分類
+  const run = () => {
+    const words = norm($('find').value).split(/\s+/).filter(Boolean)
+    document.body.toggleAttribute('data-finding', words.length > 0)
+    let n = 0
+    for (const [el, t] of rows) { el.hidden = !words.every((w) => t.includes(w)); if (!el.hidden) n++ }
+    if (words.length) opened ??= groups.filter((g) => g.open)
+    for (const g of groups) {
+      g.hidden = !g.querySelector('li:not([hidden])')
+      if (opened) g.open = words.length ? !g.hidden : opened.includes(g)
+    }
+    if (!words.length) opened = null
+    $('funcHead').hidden = !$('funcs').querySelector('[data-func]:not([hidden])')
+    $('findOut').textContent = !words.length ? '' : n ? `${n}件見つかりました。` : '見つかりません。短い言葉や、別の呼び方で試してください。'
+  }
+  // 漢字に変換している途中では探さない
+  $('find').addEventListener('input', (e) => { if (!e.isComposing) run() })
+  $('find').addEventListener('compositionend', run)
+}
+
 function buildSources() {
   $('sources').innerHTML = Object.entries(conf.出典).map(([k, s]) => {
     const used = [...new Set(conf.構造.filter((c) => c.出典 === k).map((c) => c.名前))].join('、')
@@ -290,7 +318,7 @@ function bindControls() {
 
 async function main() {
   ;[conf, centers, funcs] = await Promise.all(['config/structures.json', 'data/centers.json', 'config/functions.json'].map(async (u) => (await fetch(u)).json()))
-  buildList(); buildFunctions(); buildSources()
+  buildList(); buildFunctions(); buildSources(); bindFind()
   // 描画の要求が何度来ても、1画面更新につき1回だけ描く
   const draw = nv.drawScene.bind(nv)
   let waiting = false

@@ -56,6 +56,8 @@ body[data-mode=lesion] #panes{display:flex}#panes{gap:4px;margin:8px 0 10px}#pan
 .hit.art i b{background:#5aaaff}
 .q{margin-top:10px}.q summary{font-size:13px;color:#a9b4bf}.q p{margin:4px 0;color:#b9c6d2}.c1{color:#ff7a7a}.c2{color:#ffe08a}
 .cand details{margin:0}.cand summary{font-size:13px;color:#a9b4bf}
+#findBox{padding-top:10px}#find{font:inherit;width:100%;min-height:40px;padding:6px 10px;border:1px solid #51606e;border-radius:4px;background:#14181d;color:inherit}#find::placeholder{color:#8a96a2}#findOut:empty{display:none}
+#list li[hidden],#funcs [hidden]{display:none}body[data-finding] :is(#disp,#radioRow,#rest,#funcHint,#list details>.row){display:none}
 /* スマホ・縦長: 画像は常に上に固定し、調整欄だけをスクロールする */
 @media(max-width:760px){
   header{padding:4px 10px}h1{font-size:15px}.notice{font-size:12px;padding:1px 8px}

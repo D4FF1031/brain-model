@@ -7,7 +7,7 @@
   data/n2c_*  FSLのMNI152 → 2009c対称 の位置合わせ (ANTs SyN)
   human.tt.gz, human.txt             HCP1065 線維
   jhu/data/atlases/JHU/JHU-ICBM-labels-1mm.nii.gz
-  thal/morel/*-vols-0.5mm/     視床の核(Morel。Zenodo 13918589 の zip を展開したもの)
+  thal/morel/*-vols-0.5mm/     視床の核、視床下核、赤核(Morel。Zenodo 13918589 の zip を展開したもの)
   ArterialAtlas.nii          動脈支配域(配布元の data/Atlas_182/ のもの)
 座標はすべて RAS(x が正 = 本人の右)。
 """

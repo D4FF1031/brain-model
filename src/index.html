@@ -69,7 +69,8 @@
     <label><input id="ovl" type="checkbox"> 「観察」で選んだ部位の色を重ねる</label>
     </section>
 
-    <section class="m-view">
+    <div class="m-view" id="findBox"><input id="find" type="search" placeholder="部位・働きを探す(例:線条体)" aria-label="部位・働きを探す" autocomplete="off"><p class="hint" id="findOut" role="status"></p></div>
+    <section class="m-view" id="disp">
     <h2>表示</h2>
     <div class="row" id="layout">
       <button data-v="multi" aria-pressed="true">3D+3断面</button>
@@ -101,9 +102,10 @@
       <button id="hideAll">すべて消す</button>
     </div>
     <div id="list"></div>
-    <h2>働き・つながり</h2>
-    <p class="hint">名前を押すと、説明が画像の前に開きます。</p>
+    <h2 id="funcHead">働き・つながり</h2>
+    <p class="hint" id="funcHint">名前を押すと、説明が画像の前に開きます。</p>
     <div id="funcs"></div>
+    <div id="rest">
     <details class="q"><summary>この欄の見方</summary><p>複数の部位がつながって担う働きです。論文は主にPubMedで探し、内容を短くまとめ直したものです。◎○△は、根拠の種類をもとにこのアプリの作成時に付けた目安で、論文の評価ではありません。ここにない働きは「まだ調べていない」もので、「働きがない」という意味ではありません。<br><span id="funcDate"></span></p></details>
     <h2>このアプリについて</h2>
     <details><summary>注意してほしいこと</summary>
@@ -111,6 +113,7 @@
     <p class="warn">線維はMRIからの推定で、実物の神経線維そのものではありません。平均脳のため、個人の脳とは形が異なります。</p>
     <p class="warn">日本語の部位名は、大学が公開している資料と照合しました。日本解剖学会の用語集とは未照合です。「用語未確認」は、資料で名前を確認できていないものです。</p></details>
     <details><summary>データの出典と利用条件</summary><div id="sources"></div></details>
+    </div>
     </section>
   </aside>
 </main>

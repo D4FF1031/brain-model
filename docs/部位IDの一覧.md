@@ -31,6 +31,7 @@
 | `accumbens` | 側坐核 | 用語未確認 |
 | `hippocampus` | 海馬 |  |
 | `amygdala` | 扁桃体 |  |
+| `subthalamic` | 視床下核(STN) | 大脳脚の区画と大部分が重なるため、塗ると両方が挙がりやすい |
 | `basal_forebrain` | 前脳基底部 |  |
 | `ventral_dc` | 腹側間脳 | 用語未確認。視床下部・赤核・膝状体などをまとめた区画。中脳の一部も含む |
 
@@ -112,6 +113,7 @@
 | 部位ID | 部位名 | 補足 |
 |---|---|---|
 | `brainstem` | 脳幹 | 中脳・橋・延髄の区分はない |
+| `red_nucleus` | 赤核 |  |
 | `cerebellum_gm` | 小脳皮質 |  |
 | `cerebellum_wm` | 小脳髄質(白質) |  |
 | `vermis_1_5` | 小脳虫部(第I〜V小葉) |  |

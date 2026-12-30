@@ -263,7 +263,7 @@ async function showFunction(id) {
 }
 
 function buildFunctions() {
-  $('funcs').innerHTML = funcs.働き.map((w) => `<button data-func="${w.id}">${w.名前}</button>`).join('')
+  $('funcs').innerHTML = funcs.働き.map((w) => `<li><button class="ds-row" data-func="${w.id}">${w.名前}</button></li>`).join('')
   const [y, m, d] = funcs.最終確認日.split('-').map(Number)
   $('funcDate').textContent = `最終確認日:${y}年${m}月${d}日`
   $('funcs').addEventListener('click', (e) => { if (e.target.dataset.func) openFunction(e.target.dataset.func) })

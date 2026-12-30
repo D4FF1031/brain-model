@@ -2,89 +2,93 @@
    色と余白は下の値だけを使う。朱(--accent)は「今いちばん見てほしい所」専用で、病巣の赤とは別にする */
 :root{
   color-scheme:dark;
-  --paper:#06141a;--surface:#0d2129;--ink:#eeebe3;--ink-muted:#a3b5ba;
-  --line:#1d3742;--line-strong:#6b8792;--accent:#ff7d5a;
-  --action:#6fc6d0;--action-fill:#1f5a66;--on-action:#eaf6f7;--action-soft:#12363f;
-  --s1:4px;--s2:8px;--s3:16px;--s4:24px;--s5:40px;--r-sm:2px;--r-md:6px;
+  --paper:#020d14;--surface:#08161c;--sunken:#01080c;--ink:#e2f0f4;--ink-muted:#8ba3ad;
+  --line:#0f2a33;--line-strong:#5f7b86;--line-button:#1f4450;--accent:#ff7d5a;
+  --action:#69d6ea;--action-fill:#17434f;--on-action:#e2f0f4;--action-soft:#0f2931;
+  --space-1:4px;--space-2:8px;--space-3:16px;--space-4:24px;--radius-sm:2px;--radius-md:6px;--radius-full:999px;
   --font-kaku:"Zen Kaku Gothic New","Yu Gothic UI","Meiryo","Noto Sans JP",sans-serif;
   --font-gothic:"BIZ UDPGothic","Yu Gothic UI","Meiryo","Noto Sans JP",sans-serif;
   /* 図の中の色(このアプリで決めたもの。断面の塗りと同じ意味で使う) */
-  --lesion:#f0686c;--est:#ffe08a;--artery:#8fa8ff;
+  --image:#000;--lesion:#f0686c;--est:#ffe08a;--artery:#8fa8ff;
   --side:380px;
 }
 *{box-sizing:border-box}
 body{margin:0;font:400 16px/1.7 var(--font-gothic);background:var(--paper);color:var(--ink);height:100dvh;display:flex;flex-direction:column}
-header{flex:none;display:flex;flex-wrap:wrap;gap:var(--s2) var(--s4);align-items:center;padding:var(--s2) var(--s3);background:var(--paper);border-bottom:1px solid var(--line)}
+header{flex:none;display:flex;flex-wrap:wrap;gap:var(--space-2) var(--space-4);align-items:center;padding:var(--space-2) var(--space-3);background:var(--paper);border-bottom:1px solid var(--line)}
 h1{font:500 24px/1.4 var(--font-kaku);margin:0}
-.notice{margin:0;padding:var(--s1) 12px;border:1px solid var(--line-strong);border-radius:999px;font-weight:700;font-size:14px;line-height:1.4}
+.notice{margin:0;padding:var(--space-1) 12px;border:1px solid var(--line-button);border-radius:var(--radius-full);font-size:14px;line-height:1.4}
 main{flex:1;display:flex;min-height:0;position:relative}
-#view{position:relative;flex:1;min-width:0;background:#000}
+#view{position:relative;flex:1;min-width:0;background:var(--image)}
 canvas{position:absolute;inset:0;width:100%;height:100%;outline:none;touch-action:none}
 
 /* 画像の上の文字。画像の背景は、断面の画像の地と同じ黒にして境目を出さない */
 #labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
-#labels span{position:absolute;font-weight:700;font-size:16px;line-height:1.4;padding:0 2px;background:#000a;white-space:nowrap}
+#labels span{position:absolute;font-weight:700;font-size:16px;line-height:1.4;padding:0 2px;background:color-mix(in srgb,var(--image) 67%,transparent);white-space:nowrap}
 #labels .name{color:var(--ink-muted);font-weight:400;font-size:14px}
-#here{position:absolute;left:0;right:0;bottom:0;margin:0;padding:2px 12px;background:#000c;font-size:14px;pointer-events:none}
-#status{position:absolute;left:12px;bottom:36px;margin:0;padding:var(--s2) var(--s3);background:var(--surface);border:1px solid var(--line-strong);border-radius:var(--r-sm)}
+#here{position:absolute;left:0;right:0;bottom:0;margin:0;padding:2px 12px;background:color-mix(in srgb,var(--image) 80%,transparent);font-size:14px;pointer-events:none}
+#status{position:absolute;left:12px;bottom:36px;margin:0;padding:var(--space-2) var(--space-3);background:var(--surface);border:1px solid var(--line-strong);border-radius:var(--radius-sm)}
 #status:empty{display:none}
 #pad{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:none}#pad[hidden]{display:none}
 #pad *{fill:none;stroke:var(--ink);stroke-width:1.5}
 
 /* 共通の部品 */
-aside{width:var(--side);overflow-y:auto;padding:var(--s2) var(--s3) var(--s4);background:var(--surface);border-left:1px solid var(--line)}
-h2{font:700 15px/1.5 var(--font-gothic);margin:var(--s4) 0 var(--s2)}
+aside{width:var(--side);overflow-y:auto;padding:var(--space-2) var(--space-3) var(--space-4);background:var(--surface);border-left:1px solid var(--line)}
+h2{font:700 15px/1.5 var(--font-gothic);margin:var(--space-4) 0 var(--space-2)}
 h2 small{font-weight:400;font-size:14px;color:var(--ink-muted);margin-left:6px}
-.row{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center}.row+.row{margin-top:var(--s2)}
-button{font:700 15px/1.5 var(--font-gothic);min-height:40px;padding:6px 12px;border:1px solid var(--line-strong);border-radius:var(--r-md);background:transparent;color:inherit;cursor:pointer}
-button:hover{background:var(--action-soft)}
-button[aria-pressed=true],#candBtn{background:var(--action-fill);border-color:var(--action);color:var(--on-action)}
-button:disabled,#candBtn:disabled{border-style:dashed;border-color:var(--line-strong);background:transparent;color:var(--ink-muted);cursor:not-allowed}
+.row{display:flex;flex-wrap:wrap;gap:var(--space-2);align-items:center}.row+.row{margin-top:var(--space-2)}
+button{font:400 15px/1.5 var(--font-gothic);min-height:40px;padding:6px 12px;border:1px solid var(--line-button);border-radius:var(--radius-md);background:transparent;color:inherit;cursor:pointer}
+button:hover{background:var(--sunken)}
+button[aria-pressed=true],#candBtn{font-weight:700;background:var(--action-fill);border-color:var(--action);color:var(--on-action)}
+button:disabled,#candBtn:disabled{border-style:dashed;border-color:var(--line-button);background:transparent;font-weight:400;color:var(--ink-muted);cursor:not-allowed}
 :is(button,input,summary,a):focus-visible{outline:3px solid var(--action);outline-offset:2px}
-label{display:block;margin:var(--s2) 0}label small{font-size:14px;color:var(--ink-muted)}
+label{display:block;margin:var(--space-2) 0}label small{font-size:14px;color:var(--ink-muted)}
 input{accent-color:var(--action)}
 input[type=range]{flex:1;min-width:0;height:40px;margin:0;touch-action:pan-y;cursor:pointer}
 input[type=checkbox]{width:18px;height:18px;vertical-align:-3px}
-input[type=text],#find{font:inherit;flex:1;min-width:0;min-height:44px;padding:6px 12px;border:1px solid var(--line-strong);border-radius:var(--r-md);background:var(--paper);color:inherit}
+input[type=text],#find{font:inherit;flex:1;min-width:0;min-height:44px;padding:6px 12px;border:1px solid var(--line-strong);border-radius:var(--radius-md);background:var(--paper);color:inherit}
 ::placeholder{color:var(--ink-muted);opacity:1}
 .slider{margin:12px 0}.slider label{margin:0}.slider output{float:right;color:var(--ink-muted)}
-.slider div{display:flex;align-items:center;gap:var(--s2)}.slider button{flex:none;width:44px;padding:0;font-size:18px}
-.hint,.warn{font-size:14px;line-height:1.6;margin:var(--s2) 0;color:var(--ink-muted)}.warn{color:var(--ink)}
+.slider div{display:flex;align-items:center;gap:var(--space-2)}.slider button{flex:none;width:44px;padding:0;font-size:18px}
+.hint,.warn{font-size:14px;line-height:1.6;margin:var(--space-2) 0;color:var(--ink-muted)}.warn{color:var(--ink)}
 details{margin-top:12px;font-size:14px;line-height:1.6}summary{cursor:pointer;font-size:16px}
 a{color:var(--action)}#sources{overflow-wrap:anywhere}
-.q summary{font-size:14px;color:var(--ink-muted)}.q p{margin:var(--s1) 0}.c1{color:var(--lesion)}.c2{color:var(--est)}
-.imaging{width:100%;min-height:44px;text-align:left}.imaging::after,#funcs button::after{content:"›";float:right;color:var(--ink-muted)}
+.q summary{font-size:14px;color:var(--ink-muted)}.q p{margin:var(--space-1) 0}.c1{color:var(--lesion)}.c2{color:var(--est)}
+.imaging{width:100%;min-height:44px;text-align:left}.imaging::after{content:"›";float:right;color:var(--ink-muted)}
 .m-lesion .imaging{margin-top:12px}#imaging[hidden]{display:none}
-.tag{display:inline-block;font-weight:400;font-size:14px;line-height:1.4;padding:1px var(--s2);border:1px solid var(--line-strong);border-radius:999px;margin-right:var(--s1)}.tag.un{border-style:dashed}
+.tag{display:inline-block;font-weight:400;font-size:14px;line-height:1.4;padding:1px var(--space-2);border:1px solid var(--line-button);border-radius:var(--radius-full);margin-right:var(--space-1)}.tag.un{border-style:dashed}
 
 /* 観察 */
-#tabs{display:flex;gap:var(--s2)}
+#tabs{display:flex;gap:var(--space-2)}
 #findBox{padding-top:12px}#find{width:100%}#findOut:empty{display:none}
 #list details{margin:0;border-bottom:1px solid var(--line);font-size:inherit}
-#list summary{font-weight:700;padding:var(--s2) 0}#list summary output{font-weight:400;font-size:14px;color:var(--action);margin-left:6px}
-#list details>.row button{font-size:14px;min-height:36px;padding:var(--s1) 10px}
+#list summary{font-weight:700;padding:var(--space-2) 0}#list summary output{font-weight:400;font-size:14px;color:var(--action);margin-left:6px}
+#list details>.row button{font-size:14px;min-height:36px;padding:var(--space-1) 10px}
 #list ul{list-style:none;margin:0;padding:0}
-#list li{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:var(--s1) 0;border-top:1px solid var(--line)}
+#list li{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:var(--space-1) 0;border-top:1px solid var(--line)}
 #list label{flex:1;min-width:0;margin:0;line-height:1.5}
-#list li button{flex:none;font-weight:400;font-size:14px;min-height:36px;padding:var(--s1) var(--s2)}
+#list li button{flex:none;font-size:14px;min-height:36px;padding:var(--space-1) var(--space-2)}
 #list small{display:block;margin-left:42px;line-height:1.4}
-#list .fl{order:9;flex-basis:100%;margin:0 0 2px 42px;font-size:14px;color:var(--ink-muted)}#list .fl button{min-height:30px;padding:1px var(--s2);margin:0 var(--s1) 2px 0}
-#list li[hidden],#funcs [hidden]{display:none}#list[data-finding] details>.row{display:none}
-.chip{display:inline-block;width:14px;height:14px;border-radius:var(--r-sm);margin:0 6px;vertical-align:-1px}
-#funcs{display:grid;gap:var(--s2)}#funcs button{text-align:left;min-height:44px}
+#list .fl{order:9;flex-basis:100%;margin:0 0 2px 42px;font-size:14px;color:var(--ink-muted)}#list .fl button{min-height:30px;padding:1px var(--space-2);margin:0 var(--space-1) 2px 0}
+#list li[hidden],#funcs [hidden],#funcs:not(:has(button:not([hidden]))){display:none}#list[data-finding] details>.row{display:none}
+.chip{display:inline-block;width:14px;height:14px;border-radius:var(--radius-sm);margin:0 6px;vertical-align:-1px}
+/* 押せる項目の一覧(設定の RowList。クラス名も同じ。文字の大きさだけは、このアプリのボタンの15pxのまま) */
+.ds-rows{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.ds-row{display:flex;justify-content:space-between;align-items:center;gap:var(--space-3);width:100%;min-height:44px;padding:var(--space-2) 12px;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);border-radius:0}
+.ds-row::after{content:"›";color:var(--ink-muted)}
+.ds-row:hover,.ds-row[aria-current=true]{background:var(--action-soft)}.ds-row[aria-current=true]{font-weight:700;color:var(--action)}
 
 /* 前に開く窓 */
-dialog{max-width:min(560px,94vw);max-height:86dvh;overflow:auto;padding:var(--s4);background:var(--surface);color:var(--ink);border:1px solid var(--line-strong);border-radius:var(--r-sm);overflow-wrap:anywhere}
-dialog::backdrop{background:#020a0ecc}
+dialog{max-width:min(560px,94vw);max-height:86dvh;overflow:auto;padding:var(--space-4);background:var(--surface);color:var(--ink);border:1px solid var(--line-strong);border-radius:var(--radius-sm);overflow-wrap:anywhere}
+dialog::backdrop{background:color-mix(in srgb,var(--sunken) 80%,transparent)}
 dialog h2{margin-top:0}dialog ul{padding-left:20px}
 #fdlg{width:min(760px,94vw);max-width:none;padding:0}
-#fdlg header,#cpanel header{position:sticky;top:0;z-index:1;flex-wrap:nowrap;justify-content:space-between;gap:var(--s3);background:var(--surface);border-bottom:1px solid var(--line-strong)}
-#fdlg header{padding:12px var(--s4)}
+#fdlg header,#cpanel header{position:sticky;top:0;z-index:1;flex-wrap:nowrap;justify-content:space-between;gap:var(--space-3);background:var(--surface);border-bottom:1px solid var(--line-strong)}
+#fdlg header{padding:12px var(--space-4)}
 #fdlg h2,#cpanel h2{margin:0;font:500 24px/1.4 var(--font-kaku)}
-:is(#fdlg,#cpanel) header button{flex:none;min-height:44px;padding:6px var(--s3)}
-#fdlg .body{padding:var(--s2) var(--s4) var(--s4)}
-#fdlg h3{margin:var(--s4) 0 var(--s2);font:700 15px/1.5 var(--font-gothic)}#fdlg p{margin:0}#fdlg .lead{margin-top:var(--s2)}#fdlg .hint{margin:6px 0}
-#fdlg details{margin:var(--s1) 0 0;color:var(--ink-muted)}#fdlg summary{font-size:14px;color:var(--ink-muted)}
+:is(#fdlg,#cpanel) header button{flex:none;min-height:44px;padding:6px var(--space-3)}
+#fdlg .body{padding:var(--space-2) var(--space-4) var(--space-4)}
+#fdlg h3{margin:var(--space-4) 0 var(--space-2);font:700 15px/1.5 var(--font-gothic)}#fdlg p{margin:0}#fdlg .lead{margin-top:var(--space-2)}#fdlg .hint{margin:6px 0}
+#fdlg details{margin:var(--space-1) 0 0;color:var(--ink-muted)}#fdlg summary{font-size:14px;color:var(--ink-muted)}
 #fdlg .key{margin:0;padding-left:20px}
 .its{list-style:none;margin:0;padding:0}.its li{display:flex;gap:12px;padding:12px 0;border-top:1px solid var(--line)}.its li>div{min-width:0}.its p{margin:0}
 .lv{flex:none;width:20px;text-align:center;color:var(--action)}
@@ -97,20 +101,20 @@ dialog h2{margin-top:0}dialog ul{padding-left:20px}
 /* 病巣を塗る */
 body[data-mode=view] .m-lesion,body:not([data-mode]) .m-lesion,body[data-mode=lesion] .m-view,body[data-mode=lesion] #here{display:none}
 body[data-mode=lesion][data-pane=save] :is(.p-paint,.p-result),body[data-mode=lesion]:not([data-pane=save]) .p-save{display:none}
-body[data-mode=lesion] #panes{display:flex}#panes{gap:var(--s1);margin:var(--s2) 0 12px}#panes button{flex:1;padding:6px var(--s1)}#panes [data-pane=result]{display:none}
-.tools{display:grid;grid-template-columns:1fr 1fr 1fr 1.6fr 1fr;gap:var(--s1)}.tools button{padding:var(--s2) 0;min-height:44px}
+body[data-mode=lesion] #panes{display:flex}#panes{gap:var(--space-1);margin:var(--space-2) 0 12px}#panes button{flex:1;padding:6px var(--space-1)}#panes [data-pane=result]{display:none}
+.tools{display:grid;grid-template-columns:1fr 1fr 1fr 1.6fr 1fr;gap:var(--space-1)}.tools button{padding:var(--space-2) 0;min-height:44px}
 .nav button{width:64px!important;min-height:44px}.nav div>span{position:relative;flex:1;min-width:0;display:flex}
 #marks{position:absolute;left:8px;right:8px;top:0;height:6px;pointer-events:none}#marks i{position:absolute;height:6px;background:var(--lesion)}#marks i.e{background:var(--est)}
 #candBtn{width:100%;min-height:44px;margin:12px 0 2px}body[data-pane=save] #candBtn{display:none}
-.hit{display:grid;grid-template-columns:1fr auto;gap:0 var(--s2);padding:6px 0;border-bottom:1px solid var(--line);line-height:1.5}.hit small{font-size:14px;color:var(--ink-muted)}
+.hit{display:grid;grid-template-columns:1fr auto;gap:0 var(--space-2);padding:6px 0;border-bottom:1px solid var(--line);line-height:1.5}.hit span>b{font-weight:400}.hit small{font-size:14px;color:var(--ink-muted)}
 .hit i{grid-column:1/-1;height:4px;margin-top:2px;background:var(--line);overflow:hidden}.hit i b{display:block;height:100%;background:var(--lesion)}.hit.art i b{background:var(--artery)}
-.tbl{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s1) var(--s2);padding:var(--s2) 0;border-bottom:1px solid var(--line)}.tbl label{flex:1 1 100%;margin:0;overflow-wrap:anywhere}.tbl button{font-size:14px;min-height:36px;padding:var(--s1) 10px}
+.tbl{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-1) var(--space-2);padding:var(--space-2) 0;border-bottom:1px solid var(--line)}.tbl label{flex:1 1 100%;margin:0;overflow-wrap:anywhere}.tbl button{font-size:14px;min-height:36px;padding:var(--space-1) 10px}
 
 /* 症状の候補 */
 #cpanel{position:absolute;top:0;right:0;bottom:0;width:var(--side);overflow-y:auto;overscroll-behavior:contain;background:var(--surface);border-left:1px solid var(--line-strong);z-index:2}#cpanel[hidden]{display:none}
-#cpanel .body{padding:var(--s1) var(--s3) var(--s4)}#clsBox{margin:var(--s2) 0}
+#cpanel .body{padding:var(--space-1) var(--space-3) var(--space-4)}#clsBox{margin:var(--space-2) 0}
 .cand{padding:10px 0;border-top:1px solid var(--line)}.cand p{margin:2px 0}.cand details{margin:0}.cand summary{font-size:14px;color:var(--ink-muted)}
-#swap{padding:var(--s1) 0 12px}#swap p{margin:var(--s1) 0}#swap h3{margin:12px 0 var(--s1);font:700 15px/1.5 var(--font-gothic)}#swap details{margin:2px 0 0}
+#swap{padding:var(--space-1) 0 12px}#swap p{margin:var(--space-1) 0}#swap h3{margin:12px 0 var(--space-1);font:700 15px/1.5 var(--font-gothic)}#swap details{margin:2px 0 0}
 
 /* スマホ・縦長: 画像は常に上に固定し、調整欄だけをスクロールする */
 @media(max-width:760px){
@@ -121,10 +125,10 @@ body[data-mode=lesion] #panes{display:flex}#panes{gap:var(--s1);margin:var(--s2)
   #view{flex:none;height:50dvh}
   body[data-mode=lesion] h1{display:none}#panes [data-pane=result]{display:block}
   body[data-pane=paint] .p-result,body[data-pane=result] .p-paint{display:none}
-  body[data-mode=lesion][data-pane=paint] #view{flex:1;height:auto}body[data-mode=lesion][data-pane=paint] aside{flex:none;max-height:56dvh;padding:var(--s1) var(--s3) var(--s2)}
+  body[data-mode=lesion][data-pane=paint] #view{flex:1;height:auto}body[data-mode=lesion][data-pane=paint] aside{flex:none;max-height:56dvh;padding:var(--space-1) var(--space-3) var(--space-2)}
   body[data-mode=lesion]:not([data-pane=paint]) #view{height:38dvh}.p-paint .slider{margin:4px 0}.p-paint .q{margin-top:4px}.p-paint .imaging,#candBtn{margin-top:8px}#panes{margin:4px 0 8px}
   body[data-cand][data-mode=lesion][data-pane] #view{flex:none;height:45dvh}#cpanel{left:0;width:auto;top:45dvh;border-left:0;border-top:1px solid var(--line-strong)}
   aside{width:auto;flex:1;min-height:0;overscroll-behavior:contain;border-left:0;border-top:1px solid var(--line)}
-  #fdlg header{padding:10px var(--s3)}#fdlg .body{padding:var(--s1) var(--s3) var(--s4)}
-  #fdlg table{font-size:14px}#fdlg :is(th,td){padding:var(--s2) 6px}
+  #fdlg header{padding:10px var(--space-3)}#fdlg .body{padding:var(--space-1) var(--space-3) var(--space-4)}
+  #fdlg table{font-size:14px}#fdlg :is(th,td){padding:var(--space-2) 6px}
 }

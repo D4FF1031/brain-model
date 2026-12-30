@@ -425,12 +425,14 @@ function bindSave() {
 // ---- 観察と病巣の切り替え ----
 function setMode(m) {
   mode = m
+  showCandidates(false)
   document.body.dataset.mode = m
   for (const b of $('tabs').children) b.setAttribute('aria-pressed', b.dataset.mode === m)
   $('pad').toggleAttribute('hidden', m !== 'lesion')
   nv.drawOpacity = m === 'lesion' ? 0.6 : 0
   nv.opts.crosshairWidth = m === 'lesion' ? 0.3 : 1 // 塗った場所が十字で隠れないように
   setPan([0, 0, 0], 1)
+  if (m === 'lesion') nv.opts.sliceType = SLICE_TYPE.MULTIPLANAR // 「3Dだけ」のままだと、断面の並びが使われない
   if (m === 'lesion') { setPane('paint'); goTo(pos) } else { nv.customLayout = []; $('layout').querySelector('[aria-pressed=true]').click() }
   paintSlices()
   document.querySelector('aside').scrollTop = 0
@@ -438,6 +440,7 @@ function setMode(m) {
 
 function setPane(p) {
   pane = p
+  showCandidates(false)
   document.body.dataset.pane = p
   for (const b of $('panes').children) b.setAttribute('aria-pressed', b.dataset.pane === p)
   arrange()

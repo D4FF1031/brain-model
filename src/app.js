@@ -59,13 +59,17 @@ function updateCut() {
   nv.setClipPlane($('cut').checked ? [nv.mm2frac(pos)[2] - 0.5, 0, 90] : [-2, 0, 90])
 }
 
-// 3Dで画面の右側にくる方向(方位角から計算)
-function renderSides(az) {
-  const a = (az * Math.PI) / 180
-  const x = Math.cos(a); const y = -Math.sin(a) // 画面右向きの単位ベクトル(x=本人の右, y=前)
-  const right = Math.abs(x) >= Math.abs(y) ? (x > 0 ? '右' : '左') : (y > 0 ? '前' : '後')
-  const opp = { 右: '左', 左: '右', 前: '後', 後: '前' }
-  return [opp[right], right]
+// 3Dで画面の左・右・上・下にくる方向(方位角と仰角から計算)
+function renderSides(az, el) {
+  const a = (az * Math.PI) / 180; const e = (el * Math.PI) / 180
+  const names = [['右', '左'], ['前', '後'], ['上', '下']] // x正=本人の右、y正=前、z正=上
+  const right = [Math.cos(a), -Math.sin(a), 0] // 画面の右向き
+  const up = [Math.sin(e) * Math.sin(a), Math.sin(e) * Math.cos(a), Math.cos(e)] // 画面の上向き
+  const h = Math.abs(right[0]) >= Math.abs(right[1]) ? 0 : 1 // 左右に出す軸
+  const v = Math.abs(up[2]) >= Math.abs(up[1 - h]) ? 2 : 1 - h // 上下には、左右と違う軸を出す
+  const pair = (k, d) => (d[k] > 0 ? names[k] : [...names[k]].reverse())
+  const [r, l] = pair(h, right); const [t, b] = pair(v, up)
+  return [l, r, t, b]
 }
 
 const NAMES = { [SLICE_TYPE.AXIAL]: '軸位断', [SLICE_TYPE.CORONAL]: '冠状断', [SLICE_TYPE.SAGITTAL]: '矢状断', [SLICE_TYPE.RENDER]: '3D' }
@@ -82,9 +86,13 @@ function drawLabels() {
     if (!(w > 0)) continue
     put(NAMES[s.axCorSag] ?? '', l + 6, t + 4, 'name')
     const sag = s.axCorSag === SLICE_TYPE.SAGITTAL
-    const lr = s.axCorSag === SLICE_TYPE.RENDER ? renderSides(nv.scene.renderAzimuth) : sag ? ['前', '後'] : rad ? ['右', '左'] : ['左', '右']
+    const lr = s.axCorSag === SLICE_TYPE.RENDER ? renderSides(nv.scene.renderAzimuth, nv.scene.renderElevation) : sag ? ['前', '後'] : rad ? ['右', '左'] : ['左', '右']
     put(lr[0], l + 6, t + ht / 2 - 12)
     put(lr[1], l + w - 22, t + ht / 2 - 12)
+    if (lr[2]) {
+      put(lr[2], l + w / 2 - 8, t + 4)
+      put(lr[3], l + w / 2 - 8, Math.min(t + ht, box.clientHeight - $('here').offsetHeight) - 26) // 下の「十字の位置」に隠れない高さ
+    }
   }
   if (box.dataset.h !== h) { box.innerHTML = h; box.dataset.h = h }
 }
@@ -254,7 +262,7 @@ function bindFind() {
   let opened = null // 探す前に開いていた分類
   const run = () => {
     const words = norm($('find').value).split(/\s+/).filter(Boolean)
-    document.body.toggleAttribute('data-finding', words.length > 0)
+    $('list').toggleAttribute('data-finding', words.length > 0)
     let n = 0
     for (const [el, t] of rows) { el.hidden = !words.every((w) => t.includes(w)); if (!el.hidden) n++ }
     if (words.length) opened ??= groups.filter((g) => g.open)
@@ -263,12 +271,14 @@ function bindFind() {
       if (opened) g.open = words.length ? !g.hidden : opened.includes(g)
     }
     if (!words.length) opened = null
-    $('funcHead').hidden = !$('funcs').querySelector('[data-func]:not([hidden])')
+    $('funcHead').hidden = $('funcHint').hidden = !$('funcs').querySelector('[data-func]:not([hidden])')
     $('findOut').textContent = !words.length ? '' : n ? `${n}件見つかりました。` : '見つかりません。短い言葉や、別の呼び方で試してください。'
   }
   // 漢字に変換している途中では探さない
   $('find').addEventListener('input', (e) => { if (!e.isComposing) run() })
   $('find').addEventListener('compositionend', run)
+  // スマホは調整欄が狭いので、入力欄を上に寄せて結果が見えるようにする
+  $('find').addEventListener('focus', () => { if (isNarrow.matches) $('findBox').scrollIntoView() })
 }
 
 function buildSources() {
@@ -279,6 +289,49 @@ function buildSources() {
   }).join('') + '<p>表示部品:NiiVue 0.69.0(BSD 2-Clause) <a href="vendor/niivue-LICENSE.txt" target="_blank">条件の原文(英語)</a></p>'
 }
 
+// 3Dを指で回す・2本指で拡大する。NiiVue の処理は、指を置いた位置の記録が遅れると、前に触った場所との差まで回してしまうため使わない
+function bindTouch3D() {
+  const view = $('view')
+  let own = false // 3Dの区画から始まった操作か
+  let last = null
+  const read = (e) => {
+    const [a, b] = e.touches
+    return b ? { n: 2, x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2, d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) } : { n: 1, x: a.clientX, y: a.clientY }
+  }
+  const tile = (p) => {
+    const r = $('gl').getBoundingClientRect(); const k = $('gl').width / r.width
+    return nv.screenSlices[nv.inRenderTile((p.x - r.left) * k, (p.y - r.top) * k)]
+  }
+  let perPx = 1 // 1画素あたりの角度。区画の幅いっぱいに動かすと180度
+  const on = (type, f) => view.addEventListener(type, (e) => {
+    if (type === 'touchstart' && !own && e.touches.length === 1 && e.target === $('gl')) {
+      const s = tile(read(e))
+      if (s) { own = true; perPx = 180 / (s.leftTopWidthHeight[2] / ($('gl').width / $('gl').clientWidth)) }
+    }
+    if (!own) return
+    e.preventDefault(); e.stopPropagation()
+    f(e)
+  }, { capture: true, passive: false })
+  const reset = (e) => { last = e.touches.length ? read(e) : null; if (!last) own = false }
+  on('touchstart', reset); on('touchend', reset); on('touchcancel', reset)
+  on('touchmove', (e) => {
+    const p = read(e)
+    if (last?.n === p.n) {
+      if (p.n === 1) nv.setRenderAzimuthElevation((nv.scene.renderAzimuth + (p.x - last.x) * perPx + 360) % 360, nv.scene.renderElevation + (p.y - last.y) * perPx)
+      else if (last.d > 0) { nv.scene.volScaleMultiplier = Math.max(0.5, Math.min(3, (nv.scene.volScaleMultiplier * p.d) / last.d)); nv.drawScene() }
+    }
+    last = p
+  })
+  // 断面から始めた指が3Dの区画に入っても、3Dは回さない
+  let touching = false
+  for (const t of ['touchstart', 'touchend', 'touchcancel']) view.addEventListener(t, (e) => { touching = e.touches.length > 0 }, { capture: true, passive: true })
+  const move = nv.mouseMove.bind(nv)
+  nv.mouseMove = (x, y) => { if (!touching) move(x, y) }
+  // 真上・真下で止め、逆さまにならないようにする
+  const turn = nv.setRenderAzimuthElevation.bind(nv)
+  nv.setRenderAzimuthElevation = (a, e) => turn(a, Math.max(-90, Math.min(90, e)))
+}
+
 function bindControls() {
   $('layout').addEventListener('click', (e) => {
     const v = e.target.dataset.v
@@ -286,9 +339,6 @@ function bindControls() {
     for (const b of $('layout').children) b.setAttribute('aria-pressed', b === e.target)
     nv.opts.multiplanarShowRender = v === 'slices' ? SHOW_RENDER.NEVER : SHOW_RENDER.ALWAYS
     nv.setSliceType(v === 'render' ? SLICE_TYPE.RENDER : SLICE_TYPE.MULTIPLANAR)
-  })
-  $('views').addEventListener('click', (e) => {
-    if (e.target.dataset.a) nv.setRenderAzimuthElevation(+e.target.dataset.a, +e.target.dataset.e)
   })
   $('op').addEventListener('input', () => {
     $('opOut').value = $('op').value + '%'
@@ -347,7 +397,7 @@ async function main() {
   meshes.brain = nv.meshes[0]
   nv.setSliceType(SLICE_TYPE.MULTIPLANAR)
   nv.setRenderAzimuthElevation(150, 15)
-  bindControls()
+  bindControls(); bindTouch3D()
   moveTo(pos)
   await apply()
   await initLesion()

@@ -39,6 +39,8 @@
     <p>マウスのホイールで断面が動きます。スマホは2本指で拡大・移動できます。冠状断と矢状断は見るだけで、押すとその位置へ移ります。</p></details>
     </section>
 
+    <button id="candBtn" class="m-lesion" aria-expanded="false" aria-controls="cpanel" disabled>症状の候補</button>
+
     <section class="m-lesion p-result">
     <h2>重なった部位 <small id="amount"></small></h2>
     <div id="hits"></div>
@@ -48,10 +50,6 @@
     <details class="q"><summary>血管の見方</summary><p>脳梗塞1,298例の広がりなどから作られた、平均的な支配域の地図との重なりです(Liu 2023)。境目には個人差があり、詰まった血管を当てるものではありません。血管そのものの形や走り方も示していません。</p>
     <p><b>前脈絡叢動脈(推定)</b>は、公開された地図がないため、論文の記述に合わせて自作した範囲です。内包後脚の後ろ2/3とレンズ後部の下半分だけで、実際より狭い可能性があります。下半分という境目は、作成者が決めたものです。</p>
     <p>内包後脚は、レンズ核線条体動脈と前脈絡叢動脈の両方が養い、分かれ方には個人差があります(<a href="https://doi.org/10.1007/s10143-024-02781-7" target="_blank" rel="noopener">Ülkü 2024、解剖20半球、要旨だけ確認</a>/<a href="https://doi.org/10.5692/clinicalneurol.60.cn-001408" target="_blank" rel="noopener">山本 2020、総説、要旨だけ確認</a>)。</p></details>
-    <h2>症状の候補 <small id="papers"></small></h2>
-    <p class="hint">論文で報告された関連です。塗った場所で必ず出る症状ではなく、診断には使えません。</p>
-    <details class="q" id="clsBox"><summary>分類で絞る</summary><div class="row" id="classes"></div></details>
-    <div id="cands"></div>
     <details class="q"><summary>数字の見方</summary><p>割合は「その部位のうち、塗った範囲が占める割合」です。症状の重さではありません。灰白質と白質は別々の地図のため、同じ場所が両方で数えられることがあります。</p></details>
     </section>
 
@@ -69,20 +67,12 @@
     <label><input id="ovl" type="checkbox"> 「観察」で選んだ部位の色を重ねる</label>
     </section>
 
-    <div class="m-view" id="findBox"><input id="find" type="search" placeholder="部位・働きを探す(例:線条体)" aria-label="部位・働きを探す" autocomplete="off"><p class="hint" id="findOut" role="status"></p></div>
-    <section class="m-view" id="disp">
+    <section class="m-view">
     <h2>表示</h2>
     <div class="row" id="layout">
       <button data-v="multi" aria-pressed="true">3D+3断面</button>
       <button data-v="render" aria-pressed="false">3Dだけ</button>
       <button data-v="slices" aria-pressed="false">3断面だけ</button>
-    </div>
-    <div class="row" id="views">
-      <button data-a="180" data-e="5">前から</button>
-      <button data-a="0" data-e="5">後ろから</button>
-      <button data-a="90" data-e="5">左から</button>
-      <button data-a="270" data-e="5">右から</button>
-      <button data-a="0" data-e="90">上から</button>
     </div>
     <div class="slider"><label for="op">脳表面の濃さ <output id="opOut">15%</output></label><div><button data-step="op" data-by="-5" aria-label="薄く">−</button><input id="op" type="range" min="0" max="100" value="15"><button data-step="op" data-by="5" aria-label="濃く">+</button></div></div>
     <details><summary>断面の位置と細かい表示</summary>
@@ -93,6 +83,7 @@
     </details>
     </section>
     <label id="radioRow" class="p-save"><input id="radio" type="checkbox" checked> 放射線科の向き(画面の左=本人の右)</label>
+    <div class="m-view" id="findBox"><input id="find" type="search" placeholder="部位・働きを探す(例:線条体)" aria-label="部位・働きを探す" autocomplete="off"><p class="hint" id="findOut" role="status"></p></div>
     <section class="m-view">
     <h2>構造</h2>
     <div class="row" id="side">
@@ -116,6 +107,15 @@
     </div>
     </section>
   </aside>
+  <section id="cpanel" role="dialog" aria-labelledby="cttl" hidden>
+  <header><h2 id="cttl">症状の候補</h2><button id="candClose">閉じる</button></header>
+  <div class="body">
+  <p class="hint">論文で報告された関連です。塗った場所で必ず出る症状ではなく、診断には使えません。</p>
+  <details class="q" id="clsBox"><summary>分類で絞る</summary><div class="row" id="classes"></div></details>
+  <div id="cands"></div>
+  <p class="hint" id="papers"></p>
+  </div>
+  </section>
 </main>
 <dialog id="dlg"></dialog>
 <dialog id="fdlg" aria-labelledby="fttl"></dialog>

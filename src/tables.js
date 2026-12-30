@@ -54,6 +54,9 @@ async function loadPapers() {
   const p = await (await fetch('config/paper_table.json')).json()
   papers = p.行.map((r) => ({ ...p.文献[r.文献], ...r }))
   $('papers').textContent = `論文${Object.keys(p.文献).length}本、最終確認日 ${p.最終確認日}`
+  $('candBtn').addEventListener('click', () => showCandidates(true))
+  $('candClose').addEventListener('click', () => showCandidates(false))
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) showCandidates(false) })
   $('classes').addEventListener('click', (e) => {
     const { c } = e.target.dataset
     if (c === undefined) return
@@ -72,16 +75,27 @@ function matchRow(row, over, thr) {
   return row.左右 === '両側' ? test(SIDES) : (row.左右 === '問わない' ? SIDES : [row.左右]).flatMap((d) => test([d]))
 }
 
+// 症状の候補の窓を開く・閉じる。画像は隠さず、調整欄の上に重ねる
+function showCandidates(on) {
+  if ($('cpanel').hidden === !on) return
+  $('cpanel').hidden = !on
+  document.body.toggleAttribute('data-cand', on)
+  $('candBtn').setAttribute('aria-expanded', on)
+  if (on) { $('cpanel').scrollTop = 0; $('candClose').focus() } else if ($('cpanel').contains(document.activeElement) || document.activeElement === document.body) $('candBtn').focus()
+}
+
 function updateCandidates() {
   const thr = +$('thr').value
   const nameOf = (id) => conf.構造.find((s) => s.id === id).名前
   $('classes').innerHTML = [...new Set(papers.map((r) => r.分類))].map((c) => `<button data-c="${esc(c)}" aria-pressed="${!hidden.has(c)}">${esc(c)}</button>`).join('')
   const hits = lesionHits.filter((h) => h.割合 >= thr)
-  if (!hits.length) { $('cands').innerHTML = '<p class="hint">塗ると、ここに候補が出ます。</p>'; return }
+  const label = (n) => { $('candBtn').textContent = '症状の候補' + (n === null ? '' : `(${n}件)`); $('candBtn').disabled = n === null }
+  if (!hits.length) { label(null); showCandidates(false); $('cands').innerHTML = '<p class="hint">塗ると、ここに候補が出ます。</p>'; return }
   const over = (id, d) => lesionHits.find((h) => h.s.id === id && h.d === d)?.割合 ?? 0
   const top = (m) => Math.max(...m.flat().map(([, , v]) => v))
   const all = papers.map((r) => [r, matchRow(r, over, thr)]).filter(([, m]) => m.length).sort(([, a], [, b]) => top(b) - top(a)) // 重なりの大きい順
   const found = all.filter(([r]) => !hidden.has(r.分類))
+  label(found.length)
   const list = (m, f) => m.map((h) => h.map(f).join(' + ')).join(' / ')
   const used = new Set(all.flatMap(([, m]) => m.flat().map(([id, d]) => id + d)))
   const listed = new Set(papers.flatMap((r) => r.部位ID))

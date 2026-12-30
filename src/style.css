@@ -3,7 +3,7 @@ body{margin:0;font:16px/1.6 "Yu Gothic UI","Meiryo","Noto Sans JP",sans-serif;ba
 header{flex:none;display:flex;flex-wrap:wrap;gap:4px 24px;align-items:center;padding:8px 16px;background:#1d232a}
 h1{font-size:18px;margin:0}h1 small{font-weight:normal;color:#a9b4bf}
 .notice{margin:0;padding:2px 10px;background:#ffd95c;color:#222;font-weight:bold;border-radius:4px;font-size:14px}
-main{flex:1;display:flex;min-height:0}
+main{flex:1;display:flex;min-height:0;position:relative}
 #view{position:relative;flex:1;min-width:0;background:#000}
 canvas{position:absolute;inset:0;width:100%;height:100%;outline:none;touch-action:none}
 #labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
@@ -57,7 +57,10 @@ body[data-mode=lesion] #panes{display:flex}#panes{gap:4px;margin:8px 0 10px}#pan
 .q{margin-top:10px}.q summary{font-size:13px;color:#a9b4bf}.q p{margin:4px 0;color:#b9c6d2}.c1{color:#ff7a7a}.c2{color:#ffe08a}
 .cand details{margin:0}.cand summary{font-size:13px;color:#a9b4bf}
 #findBox{padding-top:10px}#find{font:inherit;width:100%;min-height:40px;padding:6px 10px;border:1px solid #51606e;border-radius:4px;background:#14181d;color:inherit}#find::placeholder{color:#8a96a2}#findOut:empty{display:none}
-#list li[hidden],#funcs [hidden]{display:none}body[data-finding] :is(#disp,#radioRow,#rest,#funcHint,#list details>.row){display:none}
+#list li[hidden],#funcs [hidden]{display:none}#list[data-finding] details>.row{display:none}
+#candBtn{width:100%;min-height:44px;margin:8px 0 2px;font-weight:bold;background:#2f6fc4;border-color:#2f6fc4}body[data-pane=save] #candBtn{display:none}
+#cpanel{position:absolute;top:0;right:0;bottom:0;width:340px;overflow-y:auto;overscroll-behavior:contain;background:#1d232a;border-left:1px solid #51606e;z-index:2}#cpanel[hidden]{display:none}
+#cpanel header{position:sticky;top:0;z-index:1;flex-wrap:nowrap;justify-content:space-between;border-bottom:1px solid #51606e}#cpanel h2{margin:0;font-size:17px;color:#e9edf1}#cpanel header button{min-height:40px;padding:5px 16px}#cpanel .body{padding:4px 16px 24px}#clsBox{margin:6px 0 10px}
 /* スマホ・縦長: 画像は常に上に固定し、調整欄だけをスクロールする */
 @media(max-width:760px){
   header{padding:4px 10px}h1{font-size:15px}.notice{font-size:12px;padding:1px 8px}
@@ -68,5 +71,6 @@ body[data-mode=lesion] #panes{display:flex}#panes{gap:4px;margin:8px 0 10px}#pan
   body[data-pane=paint] .p-result,body[data-pane=result] .p-paint{display:none}
   body[data-mode=lesion][data-pane=paint] #view{flex:1;height:auto}body[data-mode=lesion][data-pane=paint] aside{flex:none;max-height:50dvh;padding-bottom:8px}
   body[data-mode=lesion]:not([data-pane=paint]) #view{height:38dvh}.p-paint .slider{margin:6px 0}
+  body[data-cand][data-mode=lesion][data-pane] #view{flex:none;height:45dvh}#cpanel{left:0;width:auto;top:45dvh;border-left:0;border-top:1px solid #51606e}
   aside{width:auto;flex:1;min-height:0;overscroll-behavior:contain;border-top:1px solid #51606e}
 }

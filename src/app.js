@@ -136,7 +136,7 @@ function load(s, d) {
   })().catch((e) => { delete loading[k]; throw e }))
 }
 
-// 視床の全体と核は重なって見分けにくいため、片方を表示したらもう片方は消す
+// 視床や脳幹の全体と、その中の区分は重なって見分けにくいため、片方を表示したらもう片方は消す
 function show(id) {
   const p = conf.構造.find((s) => s.id === id).親
   shown.delete(p)
@@ -181,9 +181,15 @@ async function centerOf(s) {
   return c.map((v) => (v * 3) / p.length)
 }
 
+const NOTES = {
+  視床の核: '核を表示すると、重なる「視床」全体は自動で消えます。',
+  '脳幹・小脳': '中脳・橋・延髄の区分を表示すると、重なる「脳幹」全体は自動で消えます。',
+  線維: '多くの人のMRIから推定した、代表的な線維です。実物の本数や太さは表しません。'
+}
+
 function buildList() {
   $('list').innerHTML = conf.分類の順.map((g) => `<details><summary>${g} <output></output></summary>
-    <div class="row"><button data-all="${g}">この分類を全部表示</button><button data-none="${g}">全部消す</button></div>${g === '視床の核' ? '<p class="hint">核を表示すると、重なる「視床」全体は自動で消えます。</p>' : ''}<ul>` +
+    <div class="row"><button data-all="${g}">この分類を全部表示</button><button data-none="${g}">全部消す</button></div>${NOTES[g] ? `<p class="hint">${NOTES[g]}</p>` : ''}<ul>` +
     regions().filter((s) => s.分類 === g).map((s) => `<li><label><input type="checkbox" data-id="${s.id}"><span class="chip" style="background:rgb(${s.色})"></span>${s.名前}${s.種類 === '模式図' ? '【模式図】' : ''}${s.用語 === '未確認' ? '<small class="un">用語未確認</small>' : ''}${s.補足 ? `<small>${s.補足}</small>` : ''}</label>${funcLinks(s.id)}
       <button data-solo="${s.id}">これだけ</button><button data-go="${s.id}">位置へ</button></li>`).join('') + '</ul></details>').join('')
   for (const s of regions()) if (!s.初期非表示) shown.add(s.id)

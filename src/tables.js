@@ -99,7 +99,8 @@ function updateCandidates() {
   const list = (m, f) => m.map((h) => h.map(f).join(' + ')).join(' / ')
   const used = new Set(all.flatMap(([, m]) => m.flat().map(([id, d]) => id + d)))
   const listed = new Set(papers.flatMap((r) => r.部位ID))
-  const rest = hits.filter((h) => !used.has(h.s.id + h.d))
+  // 中の細かい区分に候補があるときは、全体のほうは「候補なし」に数えない
+  const rest = hits.filter((h) => !used.has(h.s.id + h.d) && !hits.some((c) => c.s.親 === h.s.id && c.d === h.d && listed.has(c.s.id)))
   const say = (a) => a.map((h) => `${h.d} ${h.s.名前}`).join('、')
   const none = rest.filter((h) => !listed.has(h.s.id)); const cond = rest.filter((h) => listed.has(h.s.id))
   $('cands').innerHTML = (more(found.map(([r, m]) => `<div class="cand"><p><b>${esc(r.症状)}</b>${r.補足.includes('【食い違い】') ? ' <span class="tag un">食い違いあり</span>' : ''}</p>

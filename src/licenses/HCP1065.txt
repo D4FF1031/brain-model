@@ -6,7 +6,8 @@ Citation: Yeh FC. Nat Commun 13, 4933 (2022). https://doi.org/10.1038/s41467-022
 
 Changes: selected tracts were extracted and nonlinearly warped from ICBM 2009a
 Nonlinear Asymmetric to ICBM 2009c Nonlinear Symmetric space, then converted to TRK.
-The modified files (src/data/cst_*.trk) are distributed under CC BY-SA 4.0.
+Except for the corticospinal tract, at most 100 streamlines per side were kept; the medial
+lemniscus was cut at the thalamus. The modified files (src/data/*.trk) are distributed under CC BY-SA 4.0.
 
 WU-Minn HCP Consortium Open Access Data Use Terms also apply to these files:
 https://www.humanconnectome.org/study/hcp-young-adult/document/wu-minn-hcp-consortium-open-access-data-use-terms

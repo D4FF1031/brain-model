@@ -7,6 +7,7 @@
   data/n2c_*  FSLのMNI152 → 2009c対称 の位置合わせ (ANTs SyN)
   human.tt.gz, human.txt             HCP1065 線維
   jhu/data/atlases/JHU/JHU-ICBM-labels-1mm.nii.gz
+  juelich/data/atlases/Juelich/Juelich-prob-1mm.nii.gz   視放線(JHUと同じ配布ファイルに入っている)
   thal/morel/*-vols-0.5mm/     視床の核、視床下核、赤核(Morel。Zenodo 13918589 の zip を展開したもの)
   ArterialAtlas.nii          動脈支配域(配布元の data/Atlas_182/ のもの)
 座標はすべて RAS(x が正 = 本人の右)。
@@ -143,12 +144,64 @@ for side, d in (('左', 'left'), ('右', 'right')):
 tw[np.isin(jw, range(17, 23))] = 0  # 内包(JHU)と重なる境目は、白質確率が約0.8なので内包を優先する。内包だけの病巣で視床の核が挙がるのを防ぐ
 save_labels(tw, 'thalamus_labels')
 
+# 3e. 脳幹の区分と、小脳脚・脳梁・視放線の追加分(MIX)。番号は structures.json の「番号」(奇数=左、偶数=右)
+xx, yy, zz = np.meshgrid(*[np.arange(n) + AFF[i, 3] for i, n in enumerate(lab.shape)], indexing='ij')
+right = xx > 0
+mw = np.zeros_like(jw)
+cb = np.isin(lab, (11, 62))
+# 中脳は、CerebrA の脳幹では前のほう(被蓋の前部)が「腹側間脳」に入っているため、その下の部分を足す
+mid = (cb & (yy <= -16)) | (np.isin(lab, (26, 77)) & (zz <= -6) & (yy <= -14) & (np.abs(xx) <= 12)) | np.isin(tw, (27, 28))
+# 高さの境目は、正中断で見える橋の下端(y=-28, z=-50)と上端(y=-20, z=-21)を通り、脳幹の軸に直角な面(作成者の判断)
+TILT = 0.29
+low = zz <= -50 + (-28 - yy) * TILT
+high = zz > -21 + (-20 - yy) * TILT
+med = cb & low & (zz >= -70)
+pons = cb & ~low & ~high
+# 橋の腹側と背側(被蓋)の境目:内側毛帯(JHU)の前の縁。内側毛帯のない高さは、近い高さの値を使う
+ml = np.isin(jw, (9, 10)) & pons
+ks = [k for k in range(ml.shape[2]) if ml[:, :, k].sum() >= 20]
+front = np.array([np.percentile(yy[:, :, k][ml[:, :, k]], 95) for k in ks])
+edge = np.interp(np.arange(ml.shape[2]), ks, front)
+report['橋の腹側と背側の境目(z:y)'] = {int(k + AFF[2, 3]): round(float(v), 1) for k, v in zip(ks, front)}
+# 延髄の内側と外側の境目:前は半幅の0.55、後ろは0.3。錐体と舌下神経核のあたりが内側に、下小脳脚やオリーブが外側に入る(作成者の判断)
+for k in np.unique(np.argwhere(med)[:, 2]):
+    m = med[:, :, k]
+    half = np.abs(xx[:, :, k][m]).max(); y = yy[:, :, k]; y0, y1 = y[m].min(), y[m].max()
+    inner = np.abs(xx[:, :, k]) <= half * (0.3 + 0.25 * (y - y0) / (y1 - y0))
+    for n, q in ((1, m & ~inner), (3, m & inner)):
+        mw[:, :, k][q] = n
+mw[pons & (yy > edge[None, None, :])] = 5
+mw[pons & (yy <= edge[None, None, :])] = 7
+mw[mid & high & ~np.isin(jw, (15, 16))] = 9
+mw[(jw == 1) & ~cb] = 11  # 中小脳脚(橋に入るまでの部分)
+# 視放線(Juelich。亡くなった人10人の組織標本)。半数以上の人で重なる範囲だけを使う
+jp = nib.load(f'{W}/juelich/data/atlases/Juelich/Juelich-prob-1mm.nii.gz')
+o_r = np.zeros(jp.shape[:3], np.float32)
+for i in (107, 108):
+    o_r = np.maximum(o_r, np.asarray(jp.dataobj[..., i], np.float32))
+im = nib.Nifti1Image(o_r, jp.affine); nib.save(im, f'{W}/data/or_fsl.nii.gz')
+o_r = ants.apply_transforms(ref, ants.image_read(f'{W}/data/or_fsl.nii.gz'), [f'{W}/data/n2c_1Warp.nii.gz', f'{W}/data/n2c_0GenericAffine.mat'],
+                            interpolator='linear').numpy() >= 50
+lgn = np.isin(tw, (11, 23))
+back = yy[lgn].min()  # 外側膝状体の後ろの端より前で、内包より外側・下の部分を Meyerループとした(作成者の判断)
+loop = o_r & (yy > back) & (zz < 0) & (np.abs(xx) > 26)
+free = (mw == 0) & ~np.isin(jw, (3, 4, 5)) & ~np.isin(tw, range(1, 29))
+mw[o_r & ~loop & free] = 13
+mw[loop & free] = 15
+for i, n in ((3, 17), (4, 19), (5, 21)):  # 脳梁の膝・幹・膨大
+    mw[jw == i] = n
+mw[(mw > 0) & right] += 1
+save_labels(mw, 'mix_labels')
+report['追加の区分の体積mm3'] = {int(n): int((mw == n).sum()) for n in range(1, 23)}
+report['Meyerループの前端y'] = [int(yy[mw == n].max()) for n in (15, 16)]
+report['側頭極y'] = [int(yy[np.isin(lab, [n for v in conf['構造'] if v.get('id') in ('superior_temporal', 'middle_temporal') for n in v['番号'].values()]) & s].max()) for s in (~right, right)]
+
 # 4. 各部位の立体と中心(部位の一覧は src/config/structures.json の「番号」)
 shutil.rmtree(f'{OUT}/m', ignore_errors=True); os.makedirs(f'{OUT}/m')
 centers = {}
 for s in conf['構造']:
     for side, n in s.get('番号', {}).items():
-        m = {'CerebrA': lab, 'JHU': jw, 'ART': aw, 'EST': ew, 'MOREL': tw}[s['出典']] == n
+        m = {'CerebrA': lab, 'JHU': jw, 'ART': aw, 'EST': ew, 'MOREL': tw, 'MIX': mw}[s['出典']] == n
         k = f"{s['id']}_{'R' if side == '右' else 'L'}"
         size = int(m.sum())
         mesh(m, f'm/{k}', 0.5 if size < 1500 else 0.7, int(np.clip(size * 0.5, 1200, 5000)))
@@ -159,7 +212,7 @@ for s in conf['構造']:
         assert (centers[k][0] > 0) == (side == '右') or abs(centers[k][0]) <= 1, k  # 左右の取り違えを止める
 json.dump(centers, open(f'{OUT}/centers.json', 'w'))
 
-# 5. 皮質脊髄路(HCP1065)
+# 5. 線維(HCP1065)
 d = gzip.open(f'{W}/human.tt.gz').read(); o = 0; D = {}
 while o + 20 <= len(d):
     t, m, n, _, ln = struct.unpack('<5i', d[o:o + 20]); o += 20
@@ -191,22 +244,42 @@ def to_base(P):
     return r[['x', 'y', 'z']].values * [-1, -1, 1]
 
 
-for s in 'LR':
-    g = groups[f'ProjectionBrainstem_CorticospinalTract{s}']
-    n = np.cumsum([len(x) for x in g])[:-1]
-    P = np.vstack(g); Q = to_base(P)
-    dd = np.linalg.norm(Q - P, axis=1)
-    sl = [x.astype(np.float32) for x in np.split(Q, n)]
-    nib.streamlines.save(nib.streamlines.Tractogram([thin(x) for x in sl], affine_to_rasmm=np.eye(4)), f'{OUT}/cst_{s}.trk',
-                         header={'voxel_to_rasmm': AFF.astype('f4'), 'dimensions': np.array(lab.shape, 'i2'),
-                                 'voxel_sizes': np.ones(3, 'f4'), 'voxel_order': b'RAS'})
-    ijk = np.round(nib.affines.apply_affine(np.linalg.inv(AFF), Q)).astype(int)
-    pid = np.repeat(np.arange(len(sl)), [len(x) for x in sl])
-    J = jw[tuple(ijk.T)]
-    hit = lambda i: round(100 * len(np.unique(pid[J == i])) / len(sl), 1)
-    report[f'cst_{s}'] = dict(本数=len(sl), ずれ平均mm=round(float(dd.mean()), 2), ずれ最大mm=round(float(dd.max()), 2),
-                              通る割合=dict(左内包後脚=hit(20), 右内包後脚=hit(19), 左大脳脚=hit(16), 右大脳脚=hit(15),
-                                        左上放線冠=hit(26), 右上放線冠=hit(25)))
+MAX_LINES = 100  # 皮質脊髄路のほかは、軽くするため左右それぞれ100本までに減らす(等間隔に選ぶ)
+INV = np.linalg.inv(AFF)
+at = lambda vol, P: vol[tuple(np.round(nib.affines.apply_affine(INV, P)).astype(int).T)]
+
+
+def to_thalamus(x):
+    """内側毛帯:下から上へたどり、視床に入ったところまでにする(もとのデータは、視床から皮質へ上がる線維まで続いている)"""
+    x = x if x[0, 2] < x[-1, 2] else x[::-1]
+    hit = np.flatnonzero((at(tw, x) > 0) & (at(tw, x) < 27))
+    return x[:hit[0] + 6] if len(hit) else None
+
+
+for s in [v for v in conf['構造'] if v.get('線維')]:
+    for side, path in s['ファイル'].items():
+        g = [x for k in s['元の名前'][side] for x in groups[k]]
+        n0 = len(g)
+        n = np.cumsum([len(x) for x in g])[:-1]
+        P = np.vstack(g); Q = to_base(P)
+        dd = np.linalg.norm(Q - P, axis=1)
+        sl = [x.astype(np.float32) for x in np.split(Q, n)]
+        if s['id'] == 'ml':
+            sl = [y for y in map(to_thalamus, sl) if y is not None]
+        full = s['id'] == 'cst'
+        n1 = len(sl)
+        if not full and n1 > MAX_LINES:
+            sl = [sl[i] for i in np.linspace(0, n1 - 1, MAX_LINES).round().astype(int)]
+        nib.streamlines.save(nib.streamlines.Tractogram([thin(x, 2.0 if full else 3.0) for x in sl], affine_to_rasmm=np.eye(4)), f'{OUT}/../{path}',
+                             header={'voxel_to_rasmm': AFF.astype('f4'), 'dimensions': np.array(lab.shape, 'i2'),
+                                     'voxel_sizes': np.ones(3, 'f4'), 'voxel_order': b'RAS'})
+        Q = np.vstack(sl); pid = np.repeat(np.arange(len(sl)), [len(x) for x in sl]); J = at(jw, Q)
+        hit = lambda i: round(100 * len(np.unique(pid[J == i])) / len(sl), 1)
+        report[f"{s['id']}_{side}"] = dict(もとの本数=n0, 使えた本数=n1, 保存した本数=len(sl), ずれ平均mm=round(float(dd.mean()), 2), ずれ最大mm=round(float(dd.max()), 2),
+                                         中心x=round(float(Q[:, 0].mean()), 1), 右にある点の割合=round(float((Q[:, 0] > 0).mean()), 2),
+                                         通る割合=dict(左内包後脚=hit(20), 右内包後脚=hit(19), 左大脳脚=hit(16), 右大脳脚=hit(15), 左上放線冠=hit(26), 右上放線冠=hit(25)))
+        # 左右の取り違えを止める(交叉する歯状核赤核視床路は、行き先の大脳の側。点の多い側がそれにあたる)
+        assert (Q[:, 0].mean() > 0) == (side == '右'), (s['id'], side)
 
 pl, th, pa = jw == 20, lab == 91, lab == 78
 report['左内包後脚の白質確率'] = round(float(wm[pl].mean()), 2)

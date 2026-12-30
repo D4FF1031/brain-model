@@ -37,6 +37,7 @@
     <details class="q"><summary>使い方</summary><p>軸位断に、とびとびに塗ると、間の断面を推定します。<b class="c1">赤</b>=自分で塗った範囲、<b class="c2">薄い黄</b>=推定した範囲です。推定した断面に塗る・消すと、その断面は自分で塗ったものとして直せます。</p>
     <p>推定するのは、塗った断面どうしが20mm以内で、形が重なるか近いときだけです。塗った範囲より上や下へは広げません。形をなめらかにつなぐ計算で、実際の病巣の広がりを予測するものではありません。</p>
     <p>マウスのホイールで断面が動きます。スマホは2本指で拡大・移動できます。冠状断と矢状断は見るだけで、押すとその位置へ移ります。</p></details>
+    <button class="imaging">CT・MRI・MRAの使い分け</button>
     </section>
 
     <button id="candBtn" class="m-lesion" aria-expanded="false" aria-controls="cpanel" disabled>症状の候補</button>
@@ -98,6 +99,8 @@
     <div id="funcs"></div>
     <div id="rest">
     <details class="q"><summary>この欄の見方</summary><p>複数の部位がつながって担う働きです。論文は主にPubMedで探し、内容を短くまとめ直したものです。◎○△は、根拠の種類をもとにこのアプリの作成時に付けた目安で、論文の評価ではありません。ここにない働きは「まだ調べていない」もので、「働きがない」という意味ではありません。<br><span id="funcDate"></span></p></details>
+    <h2 id="imgHead">画像検査の見方</h2>
+    <button id="imaging" class="imaging">CT・MRI・MRAの使い分け</button>
     <h2>このアプリについて</h2>
     <details><summary>注意してほしいこと</summary>
     <p class="warn">部位の範囲は、右半球で作ったものを左へ反転しているため、左右の形の違いは学べません。</p>
@@ -111,7 +114,9 @@
   <header><h2 id="cttl">症状の候補</h2><button id="candClose">閉じる</button></header>
   <div class="body">
   <p class="hint">論文で報告された関連です。塗った場所で必ず出る症状ではなく、診断には使えません。</p>
+  <p class="hint" id="levels"></p>
   <details class="q" id="clsBox"><summary>分類で絞る</summary><div class="row" id="classes"></div></details>
+  <details class="q" id="swapBox"><summary>左右が逆の人では(利き手など)</summary><div id="swap"></div></details>
   <div id="cands"></div>
   <p class="hint" id="papers"></p>
   </div>

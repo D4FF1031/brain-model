@@ -218,24 +218,40 @@ const funcLinks = (id) => {
   return f.length ? `<p class="fl">働き:${f.map((w) => `<button data-func="${w.id}">${w.名前}</button>`).join('')}</p>` : ''
 }
 
-// 働きの説明を、画像の前に開く
-function openFunction(id) {
-  const w = funcs.働き.find((v) => v.id === id)
-  const refs = (c) => c.文献.map((k) => {
-    const r = funcs.文献[k]
-    return `<a href="${r.URL}" target="_blank" rel="noopener">${r.表示}</a>(${r.種類}${r.確認 === '要旨' ? '。<b>要旨だけ確認</b>' : ''})`
-  }).join('、') + (c.箇所 ? ` ${c.箇所}` : '')
-  const item = (c, mark) => `<li><b class="lv" title="${funcs.確かさ[mark] ?? ''}">${mark}</b><div><p>${c.文}</p><details><summary>${c.限界 ? '注意と出典' : '出典'}</summary>${c.限界 ? `<p>注意:${c.限界}</p>` : ''}<p>出典:${refs(c)}</p></details></div></li>`
+// 確かさの印と出典を付けた1項目(働き、左右が逆の人、画像検査で共通)
+const refs = (keys) => keys.map((k) => {
+  const r = funcs.文献[k]
+  return `<a href="${r.URL}" target="_blank" rel="noopener">${r.表示}</a>(${r.種類}${r.確認 === '要旨' ? '。<b>要旨だけ確認</b>' : ''})`
+}).join('、')
+const item = (c, mark = c.確かさ) => `<li><b class="lv" title="${funcs.確かさ[mark] ?? ''}">${mark}</b><div><p>${c.文}</p><details><summary>${c.限界 ? '注意と出典' : '出典'}</summary>${c.限界 ? `<p>注意:${c.限界}</p>` : ''}<p>出典:${refs(c.文献)}${c.箇所 ? ` ${c.箇所}` : ''}</p></details></div></li>`
+const items = (a, mark) => `<ul class="its">${a.map((c) => item(c, mark)).join('')}</ul>`
+const marks = () => `<p class="hint">${Object.entries(funcs.確かさ).map(([k, v]) => `${k} ${v}`).join(' / ')}</p>`
+
+// 説明の窓を、画像の前に開く
+function openPop(title, body) {
   const d = $('fdlg')
-  d.innerHTML = `<header><h2 id="fttl">${w.名前}</h2><button data-close>閉じる</button></header><div class="body">
-    <p class="lead">${w.ひとこと}</p>
-    <h3>流れ</h3><ol class="flow">${w.流れ.split(' → ').map((v) => `<li>${v}</li>`).join('')}</ol>
-    <div class="row"><button data-show="${id}">関わる部位だけを画像に表示</button></div><p class="hint">${w.区画の注意}</p>
-    <h3>わかっていること</h3><p class="hint">${Object.entries(funcs.確かさ).map(([k, v]) => `${k} ${v}`).join(' / ')}</p>
-    <ul>${w.内容.map((c) => item(c, c.確かさ)).join('')}</ul>
-    <h3>まだわかっていないこと</h3><ul>${w.未解明.map((c) => item(c, '?')).join('')}</ul></div>`
+  d.innerHTML = `<header><h2 id="fttl">${title}</h2><button data-close>閉じる</button></header><div class="body">${body}</div>`
   if (!d.open) d.showModal()
   d.scrollTop = 0
+}
+
+function openFunction(id) {
+  const w = funcs.働き.find((v) => v.id === id)
+  openPop(w.名前, `<p class="lead">${w.ひとこと}</p>
+    <h3>流れ</h3><ol class="flow">${w.流れ.split(' → ').map((v) => `<li>${v}</li>`).join('')}</ol>
+    <div class="row"><button data-show="${id}">関わる部位だけを画像に表示</button></div><p class="hint">${w.区画の注意}</p>
+    <h3>わかっていること</h3>${marks()}${items(w.内容)}
+    <h3>まだわかっていないこと</h3>${items(w.未解明, '?')}`)
+}
+
+// CT・MRI・MRAの早見表
+function openImaging() {
+  const g = funcs.画像検査
+  openPop(g.名前, `<p class="lead">${g.ひとこと}</p>
+    <h3>これだけ覚える</h3><ul class="key">${g.覚え方.map((v) => `<li>${v}</li>`).join('')}</ul>
+    ${g.表.map((x) => `<h3>${x.題}</h3><div class="tw"><table><thead><tr>${x.列.map((v) => `<th scope="col">${v}</th>`).join('')}</tr></thead><tbody>${x.行.map((r) => `<tr>${r.map((v, i) => (i ? `<td>${v}</td>` : `<th scope="row">${v}</th>`)).join('')}</tr>`).join('')}</tbody></table></div>
+    <details><summary>出典</summary><p>${refs(x.文献)}</p></details>`).join('')}
+    <h3>まちがえやすいところ</h3>${marks()}${items(g.内容)}<p class="hint">${g.注意}</p>`)
 }
 
 async function showFunction(id) {
@@ -251,6 +267,8 @@ function buildFunctions() {
   const [y, m, d] = funcs.最終確認日.split('-').map(Number)
   $('funcDate').textContent = `最終確認日:${y}年${m}月${d}日`
   $('funcs').addEventListener('click', (e) => { if (e.target.dataset.func) openFunction(e.target.dataset.func) })
+  $('swap').innerHTML = `<p>${funcs.左右が逆の人.ひとこと}</p>${marks()}${items(funcs.左右が逆の人.内容)}<h3>まだわかっていないこと</h3>${items(funcs.左右が逆の人.未解明, '?')}`
+  for (const b of document.querySelectorAll('.imaging')) b.addEventListener('click', openImaging)
   $('fdlg').addEventListener('click', (e) => {
     if (e.target.dataset.show) return showFunction(e.target.dataset.show)
     if (e.target === $('fdlg') || e.target.dataset.close !== undefined) $('fdlg').close() // 窓の外を押しても閉じる
@@ -262,7 +280,8 @@ function bindFind() {
   const norm = (t) => t.normalize('NFKC').toLowerCase()
   const rows = [
     ...regions().map((s) => [document.querySelector(`#list input[data-id="${s.id}"]`).closest('li'), [s.名前, ...(s.別名 ?? []), s.分類, s.補足 ?? '']]),
-    ...funcs.働き.map((w) => [document.querySelector(`#funcs [data-func="${w.id}"]`), [w.名前, w.ひとこと, w.流れ]])
+    ...funcs.働き.map((w) => [document.querySelector(`#funcs [data-func="${w.id}"]`), [w.名前, w.ひとこと, w.流れ, ...(w.探す語 ?? [])]]),
+    [$('imaging'), [funcs.画像検査.名前, ...funcs.画像検査.探す語]]
   ].map(([el, t]) => [el, norm(t.join('|')).replace(/ /g, '')])
   const groups = [...document.querySelectorAll('#list > details')]
   let opened = null // 探す前に開いていた分類
@@ -278,6 +297,7 @@ function bindFind() {
     }
     if (!words.length) opened = null
     $('funcHead').hidden = $('funcHint').hidden = !$('funcs').querySelector('[data-func]:not([hidden])')
+    $('imgHead').hidden = $('imaging').hidden
     $('findOut').textContent = !words.length ? '' : n ? `${n}件見つかりました。` : '見つかりません。短い言葉や、別の呼び方で試してください。'
   }
   // 漢字に変換している途中では探さない

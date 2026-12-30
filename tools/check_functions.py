@@ -9,7 +9,8 @@ f = json.loads((conf / 'functions.json').read_text(encoding='utf-8'))
 ids = {s['id'] for s in json.loads((conf / 'structures.json').read_text(encoding='utf-8'))['構造']}
 bad, used = [], set()
 
-for w in f['働き']:
+groups = f['働き'] + [{'名前': '左右が逆の人', '部位': [], **f['左右が逆の人']}, {'部位': [], '未解明': [], **f['画像検査']}]
+for w in groups:
     bad += [f"{w['名前']}: 部位ID「{i}」が一覧にない" for i in w['部位'] if i not in ids]
     for c in w['内容'] + w['未解明']:
         head = f"{w['名前']}「{c['文'][:20]}…」"
@@ -23,6 +24,12 @@ for w in f['働き']:
             bad.append(f'{head}: 確かさがない')
         if c.get('確かさ') in ('○', '△') and not c.get('限界') and any(f['文献'].get(r, {}).get('確認') == '要旨' for r in c['文献']):
             bad.append(f'{head}: 要旨だけの確認なのに、限界が書かれていない')
+for x in f['画像検査']['表']:
+    if not x.get('文献') or any(r not in f['文献'] for r in x['文献']):
+        bad.append(f"画像検査の表「{x['題']}」: 出典がない")
+    if any(len(r) != len(x['列']) for r in x['行']):
+        bad.append(f"画像検査の表「{x['題']}」: 列の数が合わない")
+    used |= set(x['文献'])
 for k, r in f['文献'].items():
     if r.get('確認') not in ('本文', '要旨') or not r.get('URL', '').startswith('https://'):
         bad.append(f'文献「{k}」: 確認の範囲かURLがない')

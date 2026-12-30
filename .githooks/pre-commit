@@ -2,7 +2,7 @@
 # 教科書の表・写真がコミットに混ざるのを止める(.gitignore を -f で越えた場合の保険)
 ng=$(git -c core.quotepath=false diff --cached --name-only --diff-filter=ACMR |
   grep -iE '\.(csv|tsv|xlsx?|xlsm|ods|pdf|jpe?g|hei[cf]|tiff?|webp|bmp|docx|png)$|(^|/)病巣_[^/]*\.json$|^(symptom-tables|症状の表|教科書|写真)/' |
-  grep -vE '^data/sample/ダミー_[^/]*\.csv$|^docs/images/[^/]*\.png$')
+  grep -vE '^docs/images/[^/]*\.png$')
 if [ -n "$ng" ]; then
   echo "コミットを止めました。表・写真の可能性があるファイル:"; echo "$ng"; exit 1
 fi

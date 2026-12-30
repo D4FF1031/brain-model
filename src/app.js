@@ -204,33 +204,42 @@ const funcLinks = (id) => {
   return f.length ? `<p class="fl">働き:${f.map((w) => `<button data-func="${w.id}">${w.名前}</button>`).join('')}</p>` : ''
 }
 
+// 働きの説明を、画像の前に開く
 function openFunction(id) {
-  const el = $('f_' + id)
-  el.open = true
-  el.scrollIntoView({ block: 'start' })
-}
-
-function buildFunctions() {
+  const w = funcs.働き.find((v) => v.id === id)
   const refs = (c) => c.文献.map((k) => {
     const r = funcs.文献[k]
     return `<a href="${r.URL}" target="_blank" rel="noopener">${r.表示}</a>(${r.種類}${r.確認 === '要旨' ? '。<b>要旨だけ確認</b>' : ''})`
   }).join('、') + (c.箇所 ? ` ${c.箇所}` : '')
-  $('funcs').innerHTML = funcs.働き.map((w) => `<details id="f_${w.id}"><summary>${w.名前}</summary>
-    <p>${w.ひとこと}</p>
-    <div class="row"><button data-show="${w.id}">関わる部位だけを表示</button></div>
-    <p><b>流れ</b><br>${w.流れ}</p><p class="hint">${w.区画の注意}</p>
-    <details><summary>くわしく(根拠つき)</summary><ul>` +
-    w.内容.map((c) => `<li><p><b class="lv" title="${funcs.確かさ[c.確かさ]}">${c.確かさ} ${funcs.確かさ[c.確かさ]}</b><br>${c.文}</p>${c.限界 ? `<p class="hint">注意:${c.限界}</p>` : ''}<p class="ref">出典:${refs(c)}</p></li>`).join('') +
-    '</ul><p><b>まだわかっていないこと</b></p><ul>' +
-    w.未解明.map((c) => `<li><p>${c.文}</p><p class="ref">出典:${refs(c)}</p></li>`).join('') + '</ul></details></details>').join('')
+  const item = (c, mark) => `<li><b class="lv" title="${funcs.確かさ[mark] ?? ''}">${mark}</b><div><p>${c.文}</p><details><summary>${c.限界 ? '注意と出典' : '出典'}</summary>${c.限界 ? `<p>注意:${c.限界}</p>` : ''}<p>出典:${refs(c)}</p></details></div></li>`
+  const d = $('fdlg')
+  d.innerHTML = `<header><h2 id="fttl">${w.名前}</h2><button data-close>閉じる</button></header><div class="body">
+    <p class="lead">${w.ひとこと}</p>
+    <h3>流れ</h3><ol class="flow">${w.流れ.split(' → ').map((v) => `<li>${v}</li>`).join('')}</ol>
+    <div class="row"><button data-show="${id}">関わる部位だけを画像に表示</button></div><p class="hint">${w.区画の注意}</p>
+    <h3>わかっていること</h3><p class="hint">${Object.entries(funcs.確かさ).map(([k, v]) => `${k} ${v}`).join(' / ')}</p>
+    <ul>${w.内容.map((c) => item(c, c.確かさ)).join('')}</ul>
+    <h3>まだわかっていないこと</h3><ul>${w.未解明.map((c) => item(c, '?')).join('')}</ul></div>`
+  if (!d.open) d.showModal()
+  d.scrollTop = 0
+}
+
+async function showFunction(id) {
+  $('fdlg').close()
+  if (mode !== 'view') setMode('view')
+  shown.clear()
+  for (const v of funcs.働き.find((w) => w.id === id).部位) show(v)
+  await apply()
+}
+
+function buildFunctions() {
+  $('funcs').innerHTML = funcs.働き.map((w) => `<button data-func="${w.id}">${w.名前}</button>`).join('')
   const [y, m, d] = funcs.最終確認日.split('-').map(Number)
   $('funcDate').textContent = `最終確認日:${y}年${m}月${d}日`
-  $('funcs').addEventListener('click', (e) => {
-    const w = funcs.働き.find((v) => v.id === e.target.dataset.show)
-    if (!w) return
-    shown.clear()
-    for (const id of w.部位) show(id)
-    apply()
+  $('funcs').addEventListener('click', (e) => { if (e.target.dataset.func) openFunction(e.target.dataset.func) })
+  $('fdlg').addEventListener('click', (e) => {
+    if (e.target.dataset.show) return showFunction(e.target.dataset.show)
+    if (e.target === $('fdlg') || e.target.dataset.close !== undefined) $('fdlg').close() // 窓の外を押しても閉じる
   })
 }
 

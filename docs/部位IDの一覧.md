@@ -1,6 +1,6 @@
 # 部位IDの一覧
 
-症状の表の「部位ID」の列に使う。`tools/make_id_list.py` で作り直せる(手では直さない)。
+症状の候補の一覧(paper_table.json)の「部位ID」に使う。`tools/make_id_list.py` で作り直せる(手では直さない)。
 
 ## 線維
 

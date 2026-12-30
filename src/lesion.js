@@ -103,7 +103,7 @@ let timer
 function afterChange() {
   build()
   renderMarks()
-  $('undo').disabled = !undoStack.length
+  $('undo').disabled = !undoStack.length; $('clear').disabled = !drawn.size
   clearTimeout(timer)
   timer = setTimeout(() => { measure(); store.set('lesions', DRAFT, encode()) }, 120)
 }
@@ -384,7 +384,7 @@ const openLesion = (o) => {
 
 function renderLesions() {
   const names = [...store.mem.lesions.keys()].filter((k) => k !== DRAFT)
-  $('lesions').innerHTML = names.map((n, i) => `<div class="tbl"><label>${esc(n)}</label><button data-get="${i}">読み込む</button><button data-del="${i}">削除</button></div>`).join('')
+  $('lesions').innerHTML = (store.ok ? '' : '<p class="warn">このブラウザには保存できません。ページを閉じると、病巣は消えます。</p>') + names.map((n, i) => `<div class="tbl"><label>${esc(n)}</label><button data-get="${i}">読み込む</button><button data-del="${i}">削除</button></div>`).join('')
 }
 
 function bindSave() {
@@ -474,8 +474,8 @@ async function initLesion() {
   const draft = store.mem.lesions.get(DRAFT)
   if (draft) try { drawn = unpackLesion(draft) } catch { /* 壊れた下書きは使わない */ }
   build(); renderMarks()
-  $('undo').disabled = true
-  measure(); renderTables(); renderLesions(); bindTables(); bindPad(); bindSave()
+  $('undo').disabled = true; $('clear').disabled = !drawn.size
+  measure(); renderLesions(); bindPad(); bindSave()
 
   $('tabs').addEventListener('click', (e) => { if (e.target.dataset.mode) setMode(e.target.dataset.mode) })
   $('panes').addEventListener('click', (e) => { if (e.target.dataset.pane) { setPane(e.target.dataset.pane); document.querySelector('aside').scrollTop = 0 } })
@@ -502,8 +502,8 @@ async function initLesion() {
   $('ovl').addEventListener('change', paintSlices)
   $('est').addEventListener('change', afterChange)
   $('undo').addEventListener('click', () => { if (undoStack.length) { drawn = undoStack.pop(); afterChange() } })
-  $('clear').addEventListener('click', () => { if (drawn.size) { commit(new Map()); $('lesNote').textContent = '全部消しました。「塗る」の「戻す」で取り消せます。' } })
-  $('hits').addEventListener('click', (e) => { if (e.target.dataset.func) { setMode('view'); openFunction(e.target.dataset.func) } })
+  $('clear').addEventListener('click', () => { if (drawn.size) commit(new Map()) })
+  $('hits').addEventListener('click', (e) => { if (e.target.dataset.func) openFunction(e.target.dataset.func) })
   const show = () => { $('bsOut').value = `${$('bs').value}mm`; $('thrOut').value = `${$('thr').value}%以上` }
   for (const k of ['bs', 'thr']) $(k).addEventListener('input', () => { show(); if (k === 'thr') measure() })
   show()

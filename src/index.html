@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>脳の3D観察と病巣塗り</title>
-<meta name="claude:search" content="正常な脳の構造を3Dと3断面で観察し、断面に病巣を塗って、重なった部位と割合を調べる学習用ページ。50あまりの部位と皮質脊髄路を日本語名で表示する。症状の表は手元のファイルから読み込む。黒い背景に色分けした構造が並ぶ。診断には使わない。">
+<meta name="claude:search" content="正常な脳の構造を3Dと3断面で観察し、断面に病巣を塗って、重なった部位と割合を調べる学習用ページ。50あまりの部位と皮質脊髄路を日本語名で表示する。論文で報告された症状の候補も出す。黒い背景に色分けした構造が並ぶ。診断には使わない。">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -22,13 +22,14 @@
     <p id="status" role="status">データを読み込んでいます…</p>
   </section>
   <aside>
-    <nav id="panes" class="m-lesion"><button data-pane="paint" aria-pressed="true">塗る</button><button data-pane="result" aria-pressed="false">結果</button><button data-pane="save" aria-pressed="false">表・保存・設定</button></nav>
+    <nav id="panes" class="m-lesion"><button data-pane="paint" aria-pressed="true">塗る</button><button data-pane="result" aria-pressed="false">結果</button><button data-pane="save" aria-pressed="false">保存・設定</button></nav>
 
     <section class="m-lesion p-paint">
     <div class="tools" id="tool">
       <button data-t="brush" aria-pressed="true">ブラシ</button>
       <button data-t="erase" aria-pressed="false">消す</button>
       <button id="undo">戻す</button>
+      <button id="clear">すべて消す</button>
       <button id="zoom">拡大</button>
     </div>
     <div class="slider nav"><label for="lz">軸位断 <output id="lzOut"></output></label><div><button id="down" aria-label="下の断面へ">▼</button><span><span id="marks" aria-hidden="true"></span><input id="lz" type="range" min="-70" max="80" step="5"></span><button id="up" aria-label="上の断面へ">▲</button></div></div>
@@ -47,22 +48,14 @@
     <details class="q"><summary>血管の見方</summary><p>脳梗塞1,298例の広がりなどから作られた、平均的な支配域の地図との重なりです(Liu 2023)。境目には個人差があり、詰まった血管を当てるものではありません。血管そのものの形や走り方も示していません。</p>
     <p><b>前脈絡叢動脈(推定)</b>は、公開された地図がないため、論文の記述に合わせて自作した範囲です。内包後脚の後ろ2/3とレンズ後部の下半分だけで、実際より狭い可能性があります。下半分という境目は、作成者が決めたものです。</p>
     <p>内包後脚は、レンズ核線条体動脈と前脈絡叢動脈の両方が養い、分かれ方には個人差があります(<a href="https://doi.org/10.1007/s10143-024-02781-7" target="_blank" rel="noopener">Ülkü 2024、解剖20半球、要旨だけ確認</a>/<a href="https://doi.org/10.5692/clinicalneurol.60.cn-001408" target="_blank" rel="noopener">山本 2020、総説、要旨だけ確認</a>)。</p></details>
-    <h2>症状の候補 <small id="domNow"></small></h2>
+    <h2>症状の候補 <small id="papers"></small></h2>
     <p class="hint">論文で報告された関連です。塗った場所で必ず出る症状ではなく、診断には使えません。</p>
-    <details id="clsBox"><summary>分類で絞る</summary><div class="row" id="classes"></div></details>
+    <details class="q" id="clsBox"><summary>分類で絞る</summary><div class="row" id="classes"></div></details>
     <div id="cands"></div>
     <details class="q"><summary>数字の見方</summary><p>割合は「その部位のうち、塗った範囲が占める割合」です。症状の重さではありません。灰白質と白質は別々の地図のため、同じ場所が両方で数えられることがあります。</p></details>
     </section>
 
     <section class="m-lesion p-save">
-    <h2>症状の表</h2>
-    <div id="tables"></div>
-    <input id="tblFile" type="file" accept=".csv,text/csv" multiple hidden>
-    <details class="q" id="own"><summary>自分の表を足す(ふだんは使いません)</summary>
-      <p>症状の候補は、最初から入っている「公開論文から作った表」で出ます。別の表を足したいときだけ使います。表はこのブラウザの中だけに保存し、どこにも送信しません。</p>
-      <div class="row"><button id="tblAdd">表を読み込む</button><button id="tblDummy">ダミーの表で試す</button></div>
-      <label><input id="unv" type="checkbox" checked> 表の「未確認」の行も候補に出す</label>
-    </details>
     <h2>病巣の保存</h2>
     <div class="row"><input id="lesName" type="text" placeholder="名前(例:練習1)" maxlength="40" aria-label="保存する名前"><button id="lesSave">保存</button></div>
     <p class="hint">患者さんの名前や番号は入れないでください。</p>
@@ -70,9 +63,7 @@
     <div class="row"><button id="lesOut">ファイルに書き出す</button><button id="lesIn">ファイルから読み込む</button></div>
     <input id="lesFile" type="file" accept=".json,application/json" hidden>
     <p class="hint" id="lesNote"></p>
-    <div class="row"><button id="clear">塗った範囲を全部消す</button></div>
     <h2>設定</h2>
-    <div class="row" id="dom">優位半球 <button data-d="左" aria-pressed="true">左</button><button data-d="右" aria-pressed="false">右</button></div>
     <div class="row" id="gap">断面の間隔 <button data-g="5" aria-pressed="true">5mm</button><button data-g="1" aria-pressed="false">1mm</button></div>
     <div class="slider"><label for="thr">照合に使う重なり <output id="thrOut"></output></label><div><button data-step="thr" data-by="-1" aria-label="下げる">−</button><input id="thr" type="range" min="1" max="50" value="1"><button data-step="thr" data-by="1" aria-label="上げる">+</button></div></div>
     <label><input id="ovl" type="checkbox"> 「観察」で選んだ部位の色を重ねる</label>
@@ -111,6 +102,7 @@
     </div>
     <div id="list"></div>
     <h2>働き・つながり</h2>
+    <p class="hint">名前を押すと、説明が画像の前に開きます。</p>
     <div id="funcs"></div>
     <details class="q"><summary>この欄の見方</summary><p>複数の部位がつながって担う働きです。論文は主にPubMedで探し、内容を短くまとめ直したものです。◎○△は、根拠の種類をもとにこのアプリの作成時に付けた目安で、論文の評価ではありません。ここにない働きは「まだ調べていない」もので、「働きがない」という意味ではありません。<br><span id="funcDate"></span></p></details>
     <h2>このアプリについて</h2>
@@ -123,6 +115,7 @@
   </aside>
 </main>
 <dialog id="dlg"></dialog>
+<dialog id="fdlg" aria-labelledby="fttl"></dialog>
 <script src="vendor/niivue-0.69.0.umd.js"></script>
 <script src="tables.js"></script>
 <script src="lesion.js"></script>

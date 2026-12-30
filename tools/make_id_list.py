@@ -4,9 +4,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 c = json.loads((ROOT / 'src/config/structures.json').read_text(encoding='utf-8'))
-out = ['# 部位IDの一覧', '', '症状の表の「部位ID」の列に使う。`tools/make_id_list.py` で作り直せる(手では直さない)。']
+out = ['# 部位IDの一覧', '', '症状の候補の一覧(paper_table.json)の「部位ID」に使う。`tools/make_id_list.py` で作り直せる(手では直さない)。']
 for g in c['分類の順']:
-    if g == '血管の領域':  # 症状の表との照合には使わない
+    if g == '血管の領域':  # 症状の候補の照合には使わない
         continue
     out += ['', f'## {g}', '', '| 部位ID | 部位名 | 補足 |', '|---|---|---|']
     for s in c['構造']:

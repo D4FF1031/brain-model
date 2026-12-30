@@ -40,3 +40,6 @@
 ## 利用条件
 データごとに条件が違います。`docs/データの出典と条件.md` を見てください。
 内包などのラベル(`src/data/jhu_*`、`src/data/m/jhu_*`)と、その形から作った前脈絡叢動脈の推定範囲(`src/data/acha_labels.nii.gz`、`src/data/m/art_acha_*`)、脳幹の区分・小脳脚・脳梁・視放線(`src/data/mix_labels.nii.gz` と、`src/config/structures.json` で出典が `MIX` の立体)、視床の核・視床下核・赤核(`src/data/thalamus_labels.nii.gz`、`src/data/m/th_*`、`subthalamic_*`、`red_nucleus_*`)は**非営利のみ**です。
+
+## 見た目
+デザイン設定「アプリとHTML」の「使うもの・暗い版」に合わせている。色・余白・書体は `src/style.css` の先頭の値だけを変える。朱(`--accent`)は「今いちばん見てほしい所」専用で、病巣の赤(`--lesion`)とは分ける。書体(BIZ UDPGothic、Zen Kaku Gothic New)はGoogle Fontsから読み込み、読めないときは端末の書体で表示する。

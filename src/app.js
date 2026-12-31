@@ -237,6 +237,8 @@ function openPop(title, body) {
 
 function openFunction(id) {
   const w = funcs.働き.find((v) => v.id === id)
+  for (const b of document.querySelectorAll('.ds-row')) b.toggleAttribute('aria-current', false)
+  for (const b of document.querySelectorAll(`.ds-row[data-func="${id}"]`)) b.setAttribute('aria-current', 'true') // 最後に開いた働きを、選択中の行にする
   openPop(w.名前, `<p class="lead">${w.ひとこと}</p>
     <h3>流れ</h3><ol class="flow">${w.流れ.split(' → ').map((v) => `<li>${v}</li>`).join('')}</ol>
     <div class="row"><button data-show="${id}">関わる部位だけを画像に表示</button></div><p class="hint">${w.区画の注意}</p>
@@ -266,6 +268,7 @@ function buildFunctions() {
   $('funcs').innerHTML = funcs.働き.map((w) => `<li><button class="ds-row" data-func="${w.id}">${w.名前}</button></li>`).join('')
   const [y, m, d] = funcs.最終確認日.split('-').map(Number)
   $('funcDate').textContent = `最終確認日:${y}年${m}月${d}日`
+  $('look').textContent = `見た目の版:${getComputedStyle(document.documentElement).getPropertyValue('--look').trim()}`
   $('funcs').addEventListener('click', (e) => { if (e.target.dataset.func) openFunction(e.target.dataset.func) })
   $('swap').innerHTML = `<p>${funcs.左右が逆の人.ひとこと}</p>${marks()}${items(funcs.左右が逆の人.内容)}<h3>まだわかっていないこと</h3>${items(funcs.左右が逆の人.未解明, '?')}`
   for (const b of document.querySelectorAll('.imaging')) b.addEventListener('click', openImaging)

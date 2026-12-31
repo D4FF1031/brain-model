@@ -159,7 +159,7 @@ function renderHits(all, free, guess) {
     group('視床の核', nuclei, '核の境目はMRIではほとんど見えません。割合は目安です。') +
     group('ほかの線維', lines, '割合は、途中のどこかが病巣にかかった線維の本数です。') +
     (rest.length || few.length || free ? `<details><summary>もっと見る(あと${rest.length + few.length}件)</summary>${rest.map(row).join('')}${few.length ? `<p class="hint">わずかな重なり(${thr}%未満。症状の候補には使いません)</p>${few.map(row).join('')}` : ''}${free ? `<p class="hint">塗った量のうち${pct((100 * free) / all)}は、部位の割り当てがない場所です。</p>` : ''}</details>` : '') +
-    (fn.length ? `<details><summary>関連する働き(${fn.length}件)</summary><p class="hint">重なった部位を含む働きです。障害されるという意味ではありません。</p><div class="row">${fn.map((w) => `<button data-func="${w.id}">${w.名前}</button>`).join('')}</div></details>` : '')
+    (fn.length ? `<details><summary>関連する働き(${fn.length}件)</summary><p class="hint">重なった部位を含む働きです。障害されるという意味ではありません。</p><ul class="ds-rows">${fn.map((w) => `<li><button class="ds-row" data-func="${w.id}">${w.名前}</button></li>`).join('')}</ul></details>` : '')
 }
 
 // 塗った範囲が、どの血管の領域に入るか(部位の重なりとは逆に、塗った範囲を100%とする)

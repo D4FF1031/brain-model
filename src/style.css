@@ -2,15 +2,16 @@
    色と余白は下の値だけを使う。朱(--accent)は「今いちばん見てほしい所」専用で、病巣の赤とは別にする */
 :root{
   color-scheme:dark;
-  --paper:#020d14;--surface:#08161c;--sunken:#01080c;--ink:#e2f0f4;--ink-muted:#8ba3ad;
-  --line:#0f2a33;--line-strong:#5f7b86;--line-button:#1f4450;--accent:#ff7d5a;
-  --action:#69d6ea;--action-fill:#17434f;--on-action:#e2f0f4;--action-soft:#0f2931;
+  --paper:#060d11;--surface:#0c171c;--sunken:#03080a;--ink:#e4eef1;--ink-muted:#8c9ea6;
+  --line:#1b282e;--line-strong:#687c85;--line-button:#2b3e46;--accent:#ff7d5a;
+  --action:#6fd3e6;--action-fill:#1d424e;--on-action:#e4eef1;--action-soft:#13262d;
   --space-1:4px;--space-2:8px;--space-3:16px;--space-4:24px;--radius-sm:2px;--radius-md:6px;--radius-full:999px;
   --font-kaku:"Zen Kaku Gothic New","Yu Gothic UI","Meiryo","Noto Sans JP",sans-serif;
   --font-gothic:"BIZ UDPGothic","Yu Gothic UI","Meiryo","Noto Sans JP",sans-serif;
   /* 図の中の色(このアプリで決めたもの。断面の塗りと同じ意味で使う) */
   --image:#000;--lesion:#f0686c;--est:#ffe08a;--artery:#8fa8ff;
   --side:380px;
+  --look:2026-12-31; /* 画面の「このアプリについて」に出る。見た目を変えたら日付も変える */
 }
 *{box-sizing:border-box}
 body{margin:0;font:400 16px/1.7 var(--font-gothic);background:var(--paper);color:var(--ink);height:100dvh;display:flex;flex-direction:column}
@@ -66,9 +67,10 @@ a{color:var(--action)}#sources{overflow-wrap:anywhere}
 #list ul{list-style:none;margin:0;padding:0}
 #list li{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:var(--space-1) 0;border-top:1px solid var(--line)}
 #list label{flex:1;min-width:0;margin:0;line-height:1.5}
-#list li button{flex:none;font-size:14px;min-height:36px;padding:var(--space-1) var(--space-2)}
+/* 一覧の行の中のボタンは、枠を付けず文字の色だけで示す */
+#list li button{flex:none;border-color:transparent;color:var(--action);font-size:14px;min-height:36px;padding:var(--space-1) var(--space-2)}
 #list small{display:block;margin-left:42px;line-height:1.4}
-#list .fl{order:9;flex-basis:100%;margin:0 0 2px 42px;font-size:14px;color:var(--ink-muted)}#list .fl button{min-height:30px;padding:1px var(--space-2);margin:0 var(--space-1) 2px 0}
+#list .fl{order:9;flex-basis:100%;margin:0 0 2px 42px;font-size:14px;color:var(--ink-muted)}#list .fl button{min-height:30px;padding:1px var(--space-2);margin:0}
 #list li[hidden],#funcs [hidden],#funcs:not(:has(button:not([hidden]))){display:none}#list[data-finding] details>.row{display:none}
 .chip{display:inline-block;width:14px;height:14px;border-radius:var(--radius-sm);margin:0 6px;vertical-align:-1px}
 /* 押せる項目の一覧(設定の RowList。クラス名も同じ。文字の大きさだけは、このアプリのボタンの15pxのまま) */

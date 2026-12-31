@@ -11,13 +11,12 @@
   /* 図の中の色(このアプリで決めたもの。断面の塗りと同じ意味で使う) */
   --image:#000;--lesion:#f0686c;--est:#ffe08a;--artery:#8fa8ff;
   --side:380px;
-  --look:2026-12-31; /* 画面の「このアプリについて」に出る。見た目を変えたら日付も変える */
+  --look:2026-12-31の2; /* 画面の「観察 → 表示」のいちばん下に出る。見た目を変えたら日付も変える */
 }
 *{box-sizing:border-box}
 body{margin:0;font:400 16px/1.7 var(--font-gothic);background:var(--paper);color:var(--ink);height:100dvh;display:flex;flex-direction:column}
 header{flex:none;display:flex;flex-wrap:wrap;gap:var(--space-2) var(--space-4);align-items:center;padding:var(--space-2) var(--space-3);background:var(--paper);border-bottom:1px solid var(--line)}
 h1{font:500 24px/1.4 var(--font-kaku);margin:0}
-.notice{margin:0;padding:var(--space-1) 12px;border:1px solid var(--line-button);border-radius:var(--radius-full);font-size:14px;line-height:1.4}
 main{flex:1;display:flex;min-height:0;position:relative}
 #view{position:relative;flex:1;min-width:0;background:var(--image)}
 canvas{position:absolute;inset:0;width:100%;height:100%;outline:none;touch-action:none}
@@ -54,13 +53,17 @@ input[type=text],#find{font:inherit;flex:1;min-width:0;min-height:44px;padding:6
 details{margin-top:12px;font-size:14px;line-height:1.6}summary{cursor:pointer;font-size:16px}
 a{color:var(--action)}#sources{overflow-wrap:anywhere}
 .q summary{font-size:14px;color:var(--ink-muted)}.q p{margin:var(--space-1) 0}.c1{color:var(--lesion)}.c2{color:var(--est)}
-.imaging{width:100%;min-height:44px;text-align:left}.imaging::after{content:"›";float:right;color:var(--ink-muted)}
-.m-lesion .imaging{margin-top:12px}#imaging[hidden]{display:none}
+.imaging{border-top:1px solid var(--line)}[hidden]{display:none!important}
 .tag{display:inline-block;font-weight:400;font-size:14px;line-height:1.4;padding:1px var(--space-2);border:1px solid var(--line-button);border-radius:var(--radius-full);margin-right:var(--space-1)}.tag.un{border-style:dashed}
 
 /* 観察 */
 #tabs{display:flex;gap:var(--space-2)}
-#findBox{padding-top:12px}#find{width:100%}#findOut:empty{display:none}
+body[data-vpane=st]:not([data-find]) :is(.v-fn,.v-dp),body[data-vpane=fn]:not([data-find]) :is(.v-st,.v-dp),body[data-vpane=dp]:not([data-find]) :is(.v-st,.v-fn,#findBox),body[data-find] .v-dp{display:none}
+body[data-mode=view]:not([data-vpane=dp]) #radioRow,body[data-mode=view][data-find] #radioRow,body:not([data-find]) .found{display:none}
+#findBox{padding:0 0 var(--space-2)}#side{margin-bottom:var(--space-2)}.v-dp #layout{margin-top:var(--space-3)}
+/* 表示していない部位は名前だけにする(探している間は全部出す) */
+#list:not([data-finding]) li:not(:has(input:checked)) :is(small,.fl,button){display:none}
+#find{width:100%}#findOut:empty{display:none}
 #list details{margin:0;border-bottom:1px solid var(--line);font-size:inherit}
 #list summary{font-weight:700;padding:var(--space-2) 0}#list summary output{font-weight:400;font-size:14px;color:var(--action);margin-left:6px}
 #list details>.row button{font-size:14px;min-height:36px;padding:var(--space-1) 10px}
@@ -93,6 +96,8 @@ dialog h2{margin-top:0}dialog ul{padding-left:20px}
 #fdlg details{margin:var(--space-1) 0 0;color:var(--ink-muted)}#fdlg summary{font-size:14px;color:var(--ink-muted)}
 #fdlg .key{margin:0;padding-left:20px}
 .its{list-style:none;margin:0;padding:0}.its li{display:flex;gap:12px;padding:12px 0;border-top:1px solid var(--line)}.its li>div{min-width:0}.its p{margin:0}
+.its details{margin:0!important;font-size:inherit;color:inherit!important}.its summary{font-size:inherit!important;color:inherit!important;list-style:none}.its summary::-webkit-details-marker{display:none}.its summary::after{content:" 出典";font-size:14px;color:var(--ink-muted)}.its summary.lim::after{content:" 注意・出典"}.its details p{font-size:14px;margin-top:var(--space-1);color:var(--ink-muted)}
+#fdlg .fold{margin-top:var(--space-3)}#howto h3{margin:12px 0 0;font:700 15px/1.5 var(--font-gothic)}
 .lv{flex:none;width:20px;text-align:center;color:var(--action)}
 .flow{list-style:none;margin:0 0 12px;padding:0;display:flex;flex-wrap:wrap;gap:6px}
 .flow li{display:flex;align-items:center;gap:6px;padding:0}.flow li::before{content:"→";color:var(--action)}.flow li:first-child::before{content:none}
@@ -103,14 +108,15 @@ dialog h2{margin-top:0}dialog ul{padding-left:20px}
 /* 病巣を塗る */
 body[data-mode=view] .m-lesion,body:not([data-mode]) .m-lesion,body[data-mode=lesion] .m-view,body[data-mode=lesion] #here{display:none}
 body[data-mode=lesion][data-pane=save] :is(.p-paint,.p-result),body[data-mode=lesion]:not([data-pane=save]) .p-save{display:none}
-body[data-mode=lesion] #panes{display:flex}#panes{gap:var(--space-1);margin:var(--space-2) 0 12px}#panes button{flex:1;padding:6px var(--space-1)}#panes [data-pane=result]{display:none}
+body[data-mode=lesion] #panes,body[data-mode=view] #vpanes{display:flex}:is(#panes,#vpanes){gap:var(--space-1);margin:var(--space-2) 0 12px}:is(#panes,#vpanes) button{flex:1;padding:6px var(--space-1)}#panes [data-pane=result]{display:none}
 .tools{display:grid;grid-template-columns:1fr 1fr 1fr 1.6fr 1fr;gap:var(--space-1)}.tools button{padding:var(--space-2) 0;min-height:44px}
 .nav button{width:64px!important;min-height:44px}.nav div>span{position:relative;flex:1;min-width:0;display:flex}
-#marks{position:absolute;left:8px;right:8px;top:0;height:6px;pointer-events:none}#marks i{position:absolute;height:6px;background:var(--lesion)}#marks i.e{background:var(--est)}
+#marks{position:absolute;left:8px;right:8px;top:0;height:6px;pointer-events:none}#marks i{position:absolute;left:var(--a);width:var(--n);height:6px;background:var(--lesion)}#marks i.e{background:var(--est)}
+.p-paint>.slider:not(.nav){display:flex;align-items:center;gap:12px}.p-paint>.slider:not(.nav) label{flex:none;width:88px}.p-paint>.slider:not(.nav) div{flex:1;min-width:0}
 #candBtn{width:100%;min-height:44px;margin:12px 0 2px}body[data-pane=save] #candBtn{display:none}
 .hit{display:grid;grid-template-columns:1fr auto;gap:0 var(--space-2);padding:6px 0;border-bottom:1px solid var(--line);line-height:1.5}.hit span>b{font-weight:400}.hit small{font-size:14px;color:var(--ink-muted)}
 .hit i{grid-column:1/-1;height:4px;margin-top:2px;background:var(--line);overflow:hidden}.hit i b{display:block;height:100%;background:var(--lesion)}.hit.art i b{background:var(--artery)}
-.tbl{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-1) var(--space-2);padding:var(--space-2) 0;border-bottom:1px solid var(--line)}.tbl label{flex:1 1 100%;margin:0;overflow-wrap:anywhere}.tbl button{font-size:14px;min-height:36px;padding:var(--space-1) 10px}
+#lesions{margin:var(--space-2) 0}.tbl{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-1) var(--space-2);padding:var(--space-2) 0;border-bottom:1px solid var(--line)}.tbl label{flex:1 1 100%;margin:0;overflow-wrap:anywhere}.tbl button{font-size:14px;min-height:36px;padding:var(--space-1) 10px}
 
 /* 症状の候補 */
 #cpanel{position:absolute;top:0;right:0;bottom:0;width:var(--side);overflow-y:auto;overscroll-behavior:contain;background:var(--surface);border-left:1px solid var(--line-strong);z-index:2}#cpanel[hidden]{display:none}
@@ -122,14 +128,26 @@ body[data-mode=lesion] #panes{display:flex}#panes{gap:var(--space-1);margin:var(
 @media(max-width:760px){
   header{padding:6px 12px;gap:6px 12px}
   h1{font:700 15px/1.5 var(--font-gothic)} /* 見出しの書体は24px以上だけなので、小さくするときは本文の書体にする */
-  .notice{padding:1px 10px}#tabs button{padding:4px 10px}
+  #tabs{margin-left:auto}#tabs button{padding:4px var(--space-3)}
   main{flex-direction:column}
   #view{flex:none;height:50dvh}
-  body[data-mode=lesion] h1{display:none}#panes [data-pane=result]{display:block}
+  #panes [data-pane=result]{display:block}
   body[data-pane=paint] .p-result,body[data-pane=result] .p-paint{display:none}
   body[data-mode=lesion][data-pane=paint] #view{flex:1;height:auto}body[data-mode=lesion][data-pane=paint] aside{flex:none;max-height:56dvh;padding:var(--space-1) var(--space-3) var(--space-2)}
-  body[data-mode=lesion]:not([data-pane=paint]) #view{height:38dvh}.p-paint .slider{margin:4px 0}.p-paint .q{margin-top:4px}.p-paint .imaging,#candBtn{margin-top:8px}#panes{margin:4px 0 8px}
+  body[data-mode=lesion]:not([data-pane=paint]) #view{height:38dvh}.p-paint .slider{margin:4px 0}#candBtn{margin-top:4px}#panes{margin:4px 0 8px}
   body[data-cand][data-mode=lesion][data-pane] #view{flex:none;height:45dvh}#cpanel{left:0;width:auto;top:45dvh;border-left:0;border-top:1px solid var(--line-strong)}
+  /* 軸位断を動かす縦のバー。脳の外の余白に重ねる */
+  #view>.nav{display:none}
+  body[data-mode=lesion][data-pane=paint]:not([data-cand]) #view>.nav{position:absolute;top:0;right:0;bottom:0;width:52px;margin:0;padding:var(--space-1) 0 var(--space-2);display:flex;flex-direction:column;align-items:center;gap:var(--space-1)}
+  .nav label{font-size:0}.nav output{float:none;font-size:14px;color:var(--ink)}
+  .nav div{flex:1;min-height:0;flex-direction:column-reverse;gap:var(--space-1)}.nav button{width:48px!important}
+  .nav div>span{width:48px;min-height:0;justify-content:center}
+  .nav input{appearance:none;writing-mode:vertical-lr;direction:rtl;width:48px;height:100%;background:none;touch-action:none}
+  .nav input::-webkit-slider-runnable-track{width:6px;height:100%;background:var(--line-button);border-radius:var(--radius-full)}
+  .nav input::-webkit-slider-thumb{appearance:none;width:40px;height:32px;margin-left:-17px;background:var(--action-fill);border:1px solid var(--action);border-radius:var(--radius-md)}
+  .nav input::-moz-range-track{width:6px;background:var(--line-button)}
+  .nav input::-moz-range-thumb{width:40px;height:32px;background:var(--action-fill);border:1px solid var(--action);border-radius:var(--radius-md)}
+  #marks{left:0;right:auto;top:16px;bottom:16px;width:5px;height:auto}#marks i{left:0;width:5px;bottom:var(--a);height:var(--n)}
   aside{width:auto;flex:1;min-height:0;overscroll-behavior:contain;border-left:0;border-top:1px solid var(--line)}
   #fdlg header{padding:10px var(--space-3)}#fdlg .body{padding:var(--space-1) var(--space-3) var(--space-4)}
   #fdlg table{font-size:14px}#fdlg :is(th,td){padding:var(--space-2) 6px}

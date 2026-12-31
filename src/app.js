@@ -43,7 +43,7 @@ function showPos() {
   $('xOut').value = x === 0 ? '正中' : `${x < 0 ? '左' : '右'} ${Math.abs(x)}mm`
   $('yOut').value = `${y}mm`
   $('zOut').value = `${z}mm`
-  if (Object.keys(labelVols).length) $('here').textContent = '十字の位置:' + namesAt()
+  if (Object.keys(labelVols).length) $('here').textContent = namesAt()
 }
 
 function moveTo(p) {
@@ -84,9 +84,11 @@ function drawLabels() {
   for (const s of nv.screenSlices) {
     const [l, t, w, ht] = s.leftTopWidthHeight.map((v) => v / r)
     if (!(w > 0)) continue
-    put(NAMES[s.axCorSag] ?? '', l + 6, t + 4, 'name')
     const sag = s.axCorSag === SLICE_TYPE.SAGITTAL
+    const bar = $('view').querySelector('.nav')?.offsetWidth // スマホで塗るとき、右はしに断面のバーがある
     const lr = s.axCorSag === SLICE_TYPE.RENDER ? renderSides(nv.scene.renderAzimuth, nv.scene.renderElevation) : sag ? ['前', '後'] : rad ? ['右', '左'] : ['左', '右']
+    if (bar) { put(lr[0], 8, 8); put(lr[1], box.clientWidth - bar - 24, 8); continue }
+    put(NAMES[s.axCorSag] ?? '', l + 6, t + 4, 'name')
     put(lr[0], l + 6, t + ht / 2 - 12)
     put(lr[1], l + w - 22, t + ht / 2 - 12)
     if (lr[2]) {
@@ -149,7 +151,7 @@ async function apply() {
   for (const s of regions()) document.querySelector(`#list input[data-id="${s.id}"]`).checked = shown.has(s.id)
   for (const g of document.querySelectorAll('#list details')) {
     const n = g.querySelectorAll('input:checked').length
-    g.querySelector('output').value = n ? `${n}件表示中` : ''
+    g.querySelector('output').value = n ? `${n}件` : ''
   }
   paintSlices()
   const need = regions().filter((s) => shown.has(s.id)).flatMap((s) => SIDES.filter(sideOn).map((d) => [s, d]))
@@ -169,7 +171,7 @@ function namesAt() {
     const n = vol.getValue(i, j, k)
     for (const s of regions()) for (const d of SIDES) if (n && s.出典 === src && s.番号?.[d] === n) (s.血管 ? art : out).push(`${d} ${s.名前}`)
   }
-  return (out.join(' / ') || '(部位の割り当てなし)') + (art.length ? ` | 血管:${art}` : '')
+  return (out.join(' / ') || '—') + (art.length ? ` | 血管:${art}` : '')
 }
 
 async function centerOf(s) {
@@ -181,15 +183,9 @@ async function centerOf(s) {
   return c.map((v) => (v * 3) / p.length)
 }
 
-const NOTES = {
-  視床の核: '核を表示すると、重なる「視床」全体は自動で消えます。',
-  '脳幹・小脳': '中脳・橋・延髄の区分を表示すると、重なる「脳幹」全体は自動で消えます。',
-  線維: '多くの人のMRIから推定した、代表的な線維です。実物の本数や太さは表しません。'
-}
-
 function buildList() {
   $('list').innerHTML = conf.分類の順.map((g) => `<details><summary>${g} <output></output></summary>
-    <div class="row"><button data-all="${g}">この分類を全部表示</button><button data-none="${g}">全部消す</button></div>${NOTES[g] ? `<p class="hint">${NOTES[g]}</p>` : ''}<ul>` +
+    <div class="row"><button data-all="${g}">全部表示</button><button data-none="${g}">全部消す</button></div><ul>` +
     regions().filter((s) => s.分類 === g).map((s) => `<li><label><input type="checkbox" data-id="${s.id}"><span class="chip" style="background:rgb(${s.色})"></span>${s.名前}${s.種類 === '模式図' ? '【模式図】' : ''}${s.用語 === '未確認' ? '<small class="un">用語未確認</small>' : ''}${s.補足 ? `<small>${s.補足}</small>` : ''}</label>${funcLinks(s.id)}
       <button data-solo="${s.id}">これだけ</button><button data-go="${s.id}">位置へ</button></li>`).join('') + '</ul></details>').join('')
   for (const s of regions()) if (!s.初期非表示) shown.add(s.id)
@@ -223,7 +219,7 @@ const refs = (keys) => keys.map((k) => {
   const r = funcs.文献[k]
   return `<a href="${r.URL}" target="_blank" rel="noopener">${r.表示}</a>(${r.種類}${r.確認 === '要旨' ? '。<b>要旨だけ確認</b>' : ''})`
 }).join('、')
-const item = (c, mark = c.確かさ) => `<li><b class="lv" title="${funcs.確かさ[mark] ?? ''}">${mark}</b><div><p>${c.文}</p><details><summary>${c.限界 ? '注意と出典' : '出典'}</summary>${c.限界 ? `<p>注意:${c.限界}</p>` : ''}<p>出典:${refs(c.文献)}${c.箇所 ? ` ${c.箇所}` : ''}</p></details></div></li>`
+const item = (c, mark = c.確かさ) => `<li><b class="lv" title="${funcs.確かさ[mark] ?? ''}">${mark}</b><div><details><summary${c.限界 ? ' class="lim"' : ''}>${c.文}</summary>${c.限界 ? `<p>注意:${c.限界}</p>` : ''}<p>出典:${refs(c.文献)}${c.箇所 ? ` ${c.箇所}` : ''}</p></details></div></li>`
 const items = (a, mark) => `<ul class="its">${a.map((c) => item(c, mark)).join('')}</ul>`
 const marks = () => `<p class="hint">${Object.entries(funcs.確かさ).map(([k, v]) => `${k} ${v}`).join(' / ')}</p>`
 
@@ -241,9 +237,10 @@ function openFunction(id) {
   for (const b of document.querySelectorAll(`.ds-row[data-func="${id}"]`)) b.setAttribute('aria-current', 'true') // 最後に開いた働きを、選択中の行にする
   openPop(w.名前, `<p class="lead">${w.ひとこと}</p>
     <h3>流れ</h3><ol class="flow">${w.流れ.split(' → ').map((v) => `<li>${v}</li>`).join('')}</ol>
-    <div class="row"><button data-show="${id}">関わる部位だけを画像に表示</button></div><p class="hint">${w.区画の注意}</p>
-    <h3>わかっていること</h3>${marks()}${items(w.内容)}
-    <h3>まだわかっていないこと</h3>${items(w.未解明, '?')}`)
+    <div class="row"><button data-show="${id}">関わる部位だけを画像に表示</button></div>
+    <h3>わかっていること</h3>${items(w.内容)}
+    <details class="fold"><summary>まだわかっていないこと</summary>${items(w.未解明, '?')}</details>
+    <details class="fold"><summary>印の意味・表示される部位</summary>${marks()}<p>${w.区画の注意}</p></details>`)
 }
 
 // CT・MRI・MRAの早見表
@@ -253,7 +250,8 @@ function openImaging() {
     <h3>これだけ覚える</h3><ul class="key">${g.覚え方.map((v) => `<li>${v}</li>`).join('')}</ul>
     ${g.表.map((x) => `<h3>${x.題}</h3><div class="tw"><table><thead><tr>${x.列.map((v) => `<th scope="col">${v}</th>`).join('')}</tr></thead><tbody>${x.行.map((r) => `<tr>${r.map((v, i) => (i ? `<td>${v}</td>` : `<th scope="row">${v}</th>`)).join('')}</tr>`).join('')}</tbody></table></div>
     <details><summary>出典</summary><p>${refs(x.文献)}</p></details>`).join('')}
-    <h3>まちがえやすいところ</h3>${marks()}${items(g.内容)}<p class="hint">${g.注意}</p>`)
+    <h3>まちがえやすいところ</h3>${items(g.内容)}
+    <details class="fold"><summary>印の意味・注意</summary>${marks()}<p>${g.注意}</p></details>`)
 }
 
 async function showFunction(id) {
@@ -270,7 +268,7 @@ function buildFunctions() {
   $('funcDate').textContent = `最終確認日:${y}年${m}月${d}日`
   $('look').textContent = `見た目の版:${getComputedStyle(document.documentElement).getPropertyValue('--look').trim()}`
   $('funcs').addEventListener('click', (e) => { if (e.target.dataset.func) openFunction(e.target.dataset.func) })
-  $('swap').innerHTML = `<p>${funcs.左右が逆の人.ひとこと}</p>${marks()}${items(funcs.左右が逆の人.内容)}<h3>まだわかっていないこと</h3>${items(funcs.左右が逆の人.未解明, '?')}`
+  $('swap').innerHTML = `<p>${funcs.左右が逆の人.ひとこと}</p>${items(funcs.左右が逆の人.内容)}<h3>まだわかっていないこと</h3>${items(funcs.左右が逆の人.未解明, '?')}${marks()}`
   for (const b of document.querySelectorAll('.imaging')) b.addEventListener('click', openImaging)
   $('fdlg').addEventListener('click', (e) => {
     if (e.target.dataset.show) return showFunction(e.target.dataset.show)
@@ -299,9 +297,11 @@ function bindFind() {
       if (opened) g.open = words.length ? !g.hidden : opened.includes(g)
     }
     if (!words.length) opened = null
-    $('funcHead').hidden = $('funcHint').hidden = !$('funcs').querySelector('[data-func]:not([hidden])')
+    document.body.toggleAttribute('data-find', words.length > 0) // 探している間は、構造と働きの両方から出す
+    $('listHead').hidden = groups.every((g) => g.hidden)
+    $('funcHead').hidden = !$('funcs').querySelector('[data-func]:not([hidden])')
     $('imgHead').hidden = $('imaging').hidden
-    $('findOut').textContent = !words.length ? '' : n ? `${n}件見つかりました。` : '見つかりません。短い言葉や、別の呼び方で試してください。'
+    $('findOut').textContent = !words.length ? '' : n ? `${n}件` : '見つかりません'
   }
   // 漢字に変換している途中では探さない
   $('find').addEventListener('input', (e) => { if (!e.isComposing) run() })

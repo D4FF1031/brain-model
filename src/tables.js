@@ -92,7 +92,7 @@ function updateCandidates() {
   $('classes').innerHTML = [...new Set(papers.map((r) => r.分類))].map((c) => `<button data-c="${esc(c)}" aria-pressed="${!hidden.has(c)}">${esc(c)}</button>`).join('')
   const hits = lesionHits.filter((h) => h.割合 >= thr)
   const label = (n) => { $('candBtn').textContent = '症状の候補' + (n === null ? '' : `(${n}件)`); $('candBtn').disabled = n === null }
-  if (!hits.length) { label(null); showCandidates(false); $('cands').innerHTML = '<p class="hint">塗ると、ここに候補が出ます。</p>'; return }
+  if (!hits.length) { label(null); showCandidates(false); $('cands').innerHTML = ''; return }
   const over = (id, d) => lesionHits.find((h) => h.s.id === id && h.d === d)?.割合 ?? 0
   const top = (m) => Math.max(...m.flat().map(([, , v]) => v))
   const all = papers.map((r) => [r, matchRow(r, over, thr)]).filter(([, m]) => m.length).sort(([, a], [, b]) => top(b) - top(a)) // 重なりの大きい順
@@ -106,15 +106,15 @@ function updateCandidates() {
   const rest = hits.filter((h) => !used.has(h.s.id + h.d) && !hits.some((c) => c.s.親 === h.s.id && c.d === h.d && listed.has(c.s.id)))
   const say = (a) => a.map((h) => `${h.d} ${h.s.名前}`).join('、')
   const none = rest.filter((h) => !listed.has(h.s.id)); const cond = rest.filter((h) => listed.has(h.s.id))
-  const card = ([r, m]) => `<div class="cand"><p><b>${esc(r.症状)}</b> <span class="tag">根拠${r.根拠}</span>${r.補足.includes('【食い違い】') ? ' <span class="tag un">食い違いあり</span>' : ''}</p>
-      <details><summary>${list(m, ([id, d]) => `${d} ${nameOf(id)}`)}|${esc(r.著者)} ${r.年}</summary>
+  const card = ([r, m]) => `<div class="cand"><p><b>${esc(r.症状)}</b> <span class="tag">${r.根拠}</span>${r.補足.includes('【食い違い】') ? ' <span class="tag un">食い違いあり</span>' : ''}</p>
+      <details><summary>${list(m, ([id, d]) => `${d} ${nameOf(id)}`)}</summary>
       <p>分類:${esc(r.分類)}、条件:${r.条件の種類}</p>
       <p>${esc(r.補足)}</p>
       <p>重なり:${list(m, ([id, d, v]) => `${d} ${nameOf(id)} ${pct(v)}`)}</p>
       <p>研究の種類:${esc(r.種類)}${r.確認 === '要旨' ? '。<b>要旨だけ確認</b>' : ''}</p>
       <p><a href="${esc(link(r))}" target="_blank" rel="noopener">${esc(cite(r))}</a>(${esc(r.行ID)})</p></details></div>`
   $('cands').innerHTML = (more(found.map(card)) || '<p class="hint">あてはまる候補はありません。</p>') +
-    (few.length ? `<details class="q" id="few"><summary>報告が少ない候補(${few.length}件)</summary><p>10人未満の報告です。偶然の可能性もあるので、参考程度に見てください。</p>${few.map(card).join('')}</details>` : '') +
+    (few.length ? `<details class="q" id="few"><summary>報告が少ない候補(${few.length}件)</summary>${few.map(card).join('')}</details>` : '') +
     (all.length > open.length ? `<p class="hint">分類の絞り込みで${all.length - open.length}件を隠しています。</p>` : '') +
     (rest.length ? `<details class="q"><summary>候補のない部位(${rest.length}か所)</summary>${none.length ? `<p>調べた論文に記載なし:${say(none)}</p>` : ''}${cond.length ? `<p>記載はあるが、左右や組合せの条件が合わない:${say(cond)}</p>` : ''}</details>` : '')
 }

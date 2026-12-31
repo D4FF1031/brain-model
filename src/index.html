@@ -3,17 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>脳の3D観察と病巣塗り</title>
-<meta name="claude:search" content="正常な脳の構造を3Dと3断面で観察し、断面に病巣を塗って、重なった部位と割合を調べる学習用ページ。50あまりの部位と皮質脊髄路を日本語名で表示する。論文で報告された症状の候補も出す。深い青緑の暗い画面に色分けした構造が並ぶ。診断には使わない。">
+<title>脳地図</title>
+<meta name="claude:search" content="「脳地図」。正常な脳の構造を3Dと3断面で観察し、断面に病巣を塗って、重なった部位と割合を調べる学習用ページ。50あまりの部位と皮質脊髄路を日本語名で表示する。論文で報告された症状の候補も出す。深い青緑の暗い画面に色分けした構造が並ぶ。診断には使わない。">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=Zen+Kaku+Gothic+New:wght@500&display=swap" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body data-vpane="st">
 <header>
-  <h1>脳の3D観察と病巣塗り</h1>
-  <nav id="tabs"><button data-mode="view" aria-pressed="true">観察</button><button data-mode="lesion" aria-pressed="false">病巣を塗る</button></nav>
-  <p class="notice">学習用。症状の候補であり、診断には使わない</p>
+  <h1>脳地図</h1>
+  <nav id="tabs"><button data-mode="view" aria-pressed="true">観察</button><button data-mode="lesion" aria-pressed="false">病巣</button></nav>
 </header>
 <main>
   <section id="view">
@@ -36,10 +35,6 @@
     </div>
     <div class="slider nav"><label for="lz">軸位断 <output id="lzOut"></output></label><div><button id="down" aria-label="下の断面へ">▼</button><span><span id="marks" aria-hidden="true"></span><input id="lz" type="range" min="-70" max="80" step="5"></span><button id="up" aria-label="上の断面へ">▲</button></div></div>
     <div class="slider"><label for="bs">太さ <output id="bsOut"></output></label><div><button data-step="bs" data-by="-1" aria-label="細く">−</button><input id="bs" type="range" min="1" max="40" value="8"><button data-step="bs" data-by="1" aria-label="太く">+</button></div></div>
-    <details class="q"><summary>使い方</summary><p>軸位断に、とびとびに塗ると、間の断面を推定します。<b class="c1">赤</b>=自分で塗った範囲、<b class="c2">薄い黄</b>=推定した範囲です。推定した断面に塗る・消すと、その断面は自分で塗ったものとして直せます。</p>
-    <p>推定するのは、塗った断面どうしが20mm以内で、形が重なるか近いときだけです。塗った範囲より上や下へは広げません。形をなめらかにつなぐ計算で、実際の病巣の広がりを予測するものではありません。</p>
-    <p>マウスのホイールで断面が動きます。スマホは2本指で拡大・移動できます。冠状断と矢状断は見るだけで、押すとその位置へ移ります。</p></details>
-    <button class="imaging">CT・MRI・MRAの使い分け</button>
     </section>
 
     <button id="candBtn" class="m-lesion" aria-expanded="false" aria-controls="cpanel" disabled>症状の候補</button>
@@ -47,19 +42,15 @@
     <section class="m-lesion p-result">
     <h2>重なった部位 <small id="amount"></small></h2>
     <div id="hits"></div>
-    <label><input id="est" type="checkbox" checked> 断面の間を推定する <small id="estOut"></small></label>
-    <h2>養う血管 <small>塗った範囲のうちの割合</small></h2>
+    <h2 id="artHead">養う血管</h2>
     <div id="arts"></div>
-    <details class="q"><summary>血管の見方</summary><p>脳梗塞1,298例の広がりなどから作られた、平均的な支配域の地図との重なりです(Liu 2023)。境目には個人差があり、詰まった血管を当てるものではありません。血管そのものの形や走り方も示していません。</p>
-    <p><b>前脈絡叢動脈(推定)</b>は、公開された地図がないため、論文の記述に合わせて自作した範囲です。内包後脚の後ろ2/3とレンズ後部の下半分だけで、実際より狭い可能性があります。下半分という境目は、作成者が決めたものです。</p>
-    <p>内包後脚は、レンズ核線条体動脈と前脈絡叢動脈の両方が養い、分かれ方には個人差があります(<a href="https://doi.org/10.1007/s10143-024-02781-7" target="_blank" rel="noopener">Ülkü 2024、解剖20半球、要旨だけ確認</a>/<a href="https://doi.org/10.5692/clinicalneurol.60.cn-001408" target="_blank" rel="noopener">山本 2020、総説、要旨だけ確認</a>)。</p></details>
-    <details class="q"><summary>数字の見方</summary><p>割合は「その部位のうち、塗った範囲が占める割合」です。症状の重さではありません。灰白質と白質は別々の地図のため、同じ場所が両方で数えられることがあります。</p></details>
+    <h2>画像検査</h2>
+    <button class="imaging ds-row">CT・MRI・MRAの使い分け</button>
     </section>
 
     <section class="m-lesion p-save">
     <h2>病巣の保存</h2>
     <div class="row"><input id="lesName" type="text" placeholder="名前(例:練習1)" maxlength="40" aria-label="保存する名前"><button id="lesSave">保存</button></div>
-    <p class="hint">患者さんの名前や番号は入れないでください。</p>
     <div id="lesions"></div>
     <div class="row"><button id="lesOut">ファイルに書き出す</button><button id="lesIn">ファイルから読み込む</button></div>
     <input id="lesFile" type="file" accept=".json,application/json" hidden>
@@ -68,10 +59,38 @@
     <div class="row" id="gap">断面の間隔 <button data-g="5" aria-pressed="true">5mm</button><button data-g="1" aria-pressed="false">1mm</button></div>
     <div class="slider"><label for="thr">照合に使う重なり <output id="thrOut"></output></label><div><button data-step="thr" data-by="-1" aria-label="下げる">−</button><input id="thr" type="range" min="1" max="50" value="1"><button data-step="thr" data-by="1" aria-label="上げる">+</button></div></div>
     <label><input id="ovl" type="checkbox"> 「観察」で選んだ部位の色を重ねる</label>
+    <label><input id="est" type="checkbox" checked> 断面の間を推定する <small id="estOut"></small></label>
+    <details class="q" id="howto"><summary>使い方・数字の見方</summary>
+    <h3>塗り方と推定</h3><p>軸位断に、とびとびに塗ると、間の断面を推定します。<b class="c1">赤</b>=自分で塗った範囲、<b class="c2">薄い黄</b>=推定した範囲です。推定した断面に塗る・消すと、その断面は自分で塗ったものとして直せます。</p>
+    <p>推定するのは、塗った断面どうしが20mm以内で、形が重なるか近いときだけです。塗った範囲より上や下へは広げません。形をなめらかにつなぐ計算で、実際の病巣の広がりを予測するものではありません。</p>
+    <p>マウスのホイールで断面が動きます。スマホは2本指で拡大・移動できます。冠状断と矢状断は見るだけで、押すとその位置へ移ります。</p>
+    <h3>重なりの割合</h3><p>割合は「その部位のうち、塗った範囲が占める割合」です。症状の重さではありません。灰白質と白質は別々の地図のため、同じ場所が両方で数えられることがあります。</p>
+    <p>視床の核の境目は、MRIではほとんど見えないため、割合は目安です。線維の割合は、途中のどこかが病巣にかかった本数です。「関連する働き」は重なった部位を含む働きで、障害されるという意味ではありません。</p>
+    <h3>養う血管</h3><p>塗った範囲のうちの割合です。前脈絡叢動脈(推定)は別の地図なので、ほかの血管の割合とは足せません。</p><p>脳梗塞1,298例の広がりなどから作られた、平均的な支配域の地図との重なりです(Liu 2023)。境目には個人差があり、詰まった血管を当てるものではありません。血管そのものの形や走り方も示していません。</p>
+    <p><b>前脈絡叢動脈(推定)</b>は、公開された地図がないため、論文の記述に合わせて自作した範囲です。内包後脚の後ろ2/3とレンズ後部の下半分だけで、実際より狭い可能性があります。下半分という境目は、作成者が決めたものです。</p>
+    <p>内包後脚は、レンズ核線条体動脈と前脈絡叢動脈の両方が養い、分かれ方には個人差があります(<a href="https://doi.org/10.1007/s10143-024-02781-7" target="_blank" rel="noopener">Ülkü 2024、解剖20半球、要旨だけ確認</a>/<a href="https://doi.org/10.5692/clinicalneurol.60.cn-001408" target="_blank" rel="noopener">山本 2020、総説、要旨だけ確認</a>)。</p>
+    <h3>保存</h3><p>患者さんの名前や番号は入れないでください。</p></details>
     </section>
 
-    <section class="m-view">
-    <h2>表示</h2>
+    <nav id="vpanes" class="m-view"><button data-vpane="st" aria-pressed="true">構造</button><button data-vpane="fn" aria-pressed="false">働き</button><button data-vpane="dp" aria-pressed="false">表示</button></nav>
+    <div class="m-view" id="findBox"><input id="find" type="search" placeholder="部位・働きを探す" aria-label="部位・働きを探す" autocomplete="off"><p class="hint" id="findOut" role="status"></p></div>
+    <section class="m-view v-st">
+    <h2 class="found" id="listHead">構造</h2>
+    <div class="row" id="side">
+      <button data-s="両側" aria-pressed="true">両側</button>
+      <button data-s="左" aria-pressed="false">左だけ</button>
+      <button data-s="右" aria-pressed="false">右だけ</button>
+      <button id="hideAll">すべて消す</button>
+    </div>
+    <div id="list"></div>
+    </section>
+    <section class="m-view v-fn">
+    <h2 class="found" id="funcHead">働き・つながり</h2>
+    <ul id="funcs" class="ds-rows"></ul>
+    <h2 id="imgHead">画像検査</h2>
+    <button id="imaging" class="imaging ds-row">CT・MRI・MRAの使い分け</button>
+    </section>
+    <section class="m-view v-dp">
     <div class="row" id="layout">
       <button data-v="multi" aria-pressed="true">3D+3断面</button>
       <button data-v="render" aria-pressed="false">3Dだけ</button>
@@ -86,42 +105,26 @@
     </details>
     </section>
     <label id="radioRow" class="p-save"><input id="radio" type="checkbox" checked> 放射線科の向き(画面の左=本人の右)</label>
-    <div class="m-view" id="findBox"><input id="find" type="search" placeholder="部位・働きを探す(例:線条体)" aria-label="部位・働きを探す" autocomplete="off"><p class="hint" id="findOut" role="status"></p></div>
-    <section class="m-view">
-    <h2>構造</h2>
-    <div class="row" id="side">
-      <button data-s="両側" aria-pressed="true">両側</button>
-      <button data-s="左" aria-pressed="false">左だけ</button>
-      <button data-s="右" aria-pressed="false">右だけ</button>
-      <button id="hideAll">すべて消す</button>
-    </div>
-    <div id="list"></div>
-    <h2 id="funcHead">働き・つながり</h2>
-    <p class="hint" id="funcHint">名前を押すと、説明が画像の前に開きます。</p>
-    <ul id="funcs" class="ds-rows"></ul>
-    <div id="rest">
-    <details class="q"><summary>この欄の見方</summary><p>複数の部位がつながって担う働きです。論文は主にPubMedで探し、内容を短くまとめ直したものです。◎○△は、根拠の種類をもとにこのアプリの作成時に付けた目安で、論文の評価ではありません。ここにない働きは「まだ調べていない」もので、「働きがない」という意味ではありません。<br><span id="funcDate"></span></p></details>
-    <h2 id="imgHead">画像検査の見方</h2>
-    <button id="imaging" class="imaging">CT・MRI・MRAの使い分け</button>
-    <h2>このアプリについて</h2>
-    <p class="hint" id="look"></p>
-    <details><summary>注意してほしいこと</summary>
-    <p class="warn">部位の範囲は、右半球で作ったものを左へ反転しているため、左右の形の違いは学べません。</p>
-    <p class="warn">線維はMRIからの推定で、実物の神経線維そのものではありません。平均脳のため、個人の脳とは形が異なります。</p>
-    <p class="warn">日本語の部位名は、大学が公開している資料と照合しました。日本解剖学会の用語集とは未照合です。「用語未確認」は、資料で名前を確認できていないものです。</p></details>
-    <details><summary>データの出典と利用条件</summary><div id="sources"></div></details>
-    </div>
+    <section class="m-view v-dp">
+    <details class="q" id="about"><summary>説明と注意</summary>
+    <p>学習用です。症状の候補は、論文で報告された関連で、診断には使いません。</p>
+    <p>部位の範囲は、右半球で作ったものを左へ反転しているため、左右の形の違いは学べません。</p>
+    <p>線維はMRIからの推定で、実物の神経線維そのものではありません。平均脳のため、個人の脳とは形が異なります。</p>
+    <p>日本語の部位名は、大学が公開している資料と照合しました。日本解剖学会の用語集とは未照合です。「用語未確認」は、資料で名前を確認できていないものです。</p>
+    <p>線維は、多くの人のMRIから推定した代表的なもので、実物の本数や太さは表しません。</p>
+    <p>視床の核や脳幹の区分を表示すると、重なる「視床」「脳幹」の全体は自動で消えます。</p>
+    <p><b>働き:</b>複数の部位がつながって担う働きです。論文は主にPubMedで探し、内容を短くまとめ直したものです。◎○△は、根拠の種類をもとにこのアプリの作成時に付けた目安で、論文の評価ではありません。ここにない働きは「まだ調べていない」もので、「働きがない」という意味ではありません。</p></details>
+    <details class="q"><summary>データの出典と利用条件</summary><div id="sources"></div></details>
+    <p class="hint"><span id="funcDate"></span><br><span id="look"></span></p>
     </section>
   </aside>
   <section id="cpanel" role="dialog" aria-labelledby="cttl" hidden>
   <header><h2 id="cttl">症状の候補</h2><button id="candClose">閉じる</button></header>
   <div class="body">
-  <p class="hint">論文で報告された関連です。塗った場所で必ず出る症状ではなく、診断には使えません。</p>
-  <p class="hint" id="levels"></p>
   <details class="q" id="clsBox"><summary>分類で絞る</summary><div class="row" id="classes"></div></details>
-  <details class="q" id="swapBox"><summary>左右が逆の人では(利き手など)</summary><div id="swap"></div></details>
   <div id="cands"></div>
-  <p class="hint" id="papers"></p>
+  <details class="q" id="swapBox"><summary>左右が逆の人では(利き手など)</summary><div id="swap"></div></details>
+  <details class="q" id="lvBox"><summary>A・B・Cの意味</summary><p>論文で報告された関連です。塗った場所で必ず出る症状ではなく、診断には使えません。</p><p id="levels"></p><p id="papers"></p></details>
   </div>
   </section>
 </main>

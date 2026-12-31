@@ -142,9 +142,10 @@ function measure() {
 
 function renderHits(all, free, guess) {
   const cm = (n) => `${(n / 1000).toFixed(n < 1000 ? 2 : 1)}cm³`
+  $('artHead').hidden = !all
   $('amount').textContent = all ? cm(all) : ''
-  $('estOut').textContent = guess ? `(いまは全体の${pct((100 * guess) / all)}が推定)` : ''
-  if (!all) { $('hits').innerHTML = '<p class="hint">塗ると、ここに部位が出ます。</p>'; return }
+  $('estOut').textContent = guess ? `(いまは${pct((100 * guess) / all)})` : ''
+  if (!all) { $('hits').innerHTML = '<p class="hint">まだ塗っていません</p>'; return }
   const thr = +$('thr').value
   const row = (h) => `<div class="hit"><span><b>${h.d}</b> ${h.s.名前}${h.s.種類 === '模式図' ? '【模式図】' : ''}${h.本 ? ' <small>線維</small>' : ''}</span><span>${pct(h.割合)}</span><i><b style="width:${Math.max(1, h.割合)}%"></b></i></div>`
   // 視床の核と、追加した線維は、件数が増えるため、それぞれ別の1行にまとめる
@@ -153,13 +154,13 @@ function renderHits(all, free, guess) {
   // 脳幹は、中脳・橋・延髄の区分が出るときは、全体の行を省く
   const main = over.filter((h) => !nuclei.includes(h) && !lines.includes(h) && !(h.s.id === 'brainstem' && over.some((o) => o.s.親 === 'brainstem' && o.d === h.d)))
   const fn = funcs.働き.filter((w) => over.some((h) => w.部位.includes(h.s.id)))
-  const group = (name, a, note) => (a.length ? `<details><summary>${name}(${a.length}件):${a[0].d} ${a[0].s.名前} ${pct(a[0].割合)}${a.length > 1 ? 'など' : ''}</summary>${a.map(row).join('')}<p class="hint">${note}</p></details>` : '')
+  const group = (name, a) => (a.length ? `<details><summary>${name}(${a.length}件):${a[0].d} ${a[0].s.名前} ${pct(a[0].割合)}${a.length > 1 ? 'など' : ''}</summary>${a.map(row).join('')}</details>` : '')
   const rest = main.slice(5)
   $('hits').innerHTML = (main.slice(0, 5).map(row).join('') || `<p class="hint">重なりが${thr}%以上の部位はありません。</p>`) +
-    group('視床の核', nuclei, '核の境目はMRIではほとんど見えません。割合は目安です。') +
-    group('ほかの線維', lines, '割合は、途中のどこかが病巣にかかった線維の本数です。') +
-    (rest.length || few.length || free ? `<details><summary>もっと見る(あと${rest.length + few.length}件)</summary>${rest.map(row).join('')}${few.length ? `<p class="hint">わずかな重なり(${thr}%未満。症状の候補には使いません)</p>${few.map(row).join('')}` : ''}${free ? `<p class="hint">塗った量のうち${pct((100 * free) / all)}は、部位の割り当てがない場所です。</p>` : ''}</details>` : '') +
-    (fn.length ? `<details><summary>関連する働き(${fn.length}件)</summary><p class="hint">重なった部位を含む働きです。障害されるという意味ではありません。</p><ul class="ds-rows">${fn.map((w) => `<li><button class="ds-row" data-func="${w.id}">${w.名前}</button></li>`).join('')}</ul></details>` : '')
+    group('視床の核', nuclei) +
+    group('ほかの線維', lines) +
+    (rest.length || few.length || free ? `<details><summary>もっと見る(あと${rest.length + few.length}件)</summary>${rest.map(row).join('')}${few.length ? `<p class="hint">${thr}%未満(候補には使いません)</p>${few.map(row).join('')}` : ''}${free ? `<p class="hint">塗った量のうち${pct((100 * free) / all)}は、部位の割り当てがない場所です。</p>` : ''}</details>` : '') +
+    (fn.length ? `<details><summary>関連する働き(${fn.length}件)</summary><ul class="ds-rows">${fn.map((w) => `<li><button class="ds-row" data-func="${w.id}">${w.名前}</button></li>`).join('')}</ul></details>` : '')
 }
 
 // 塗った範囲が、どの血管の領域に入るか(部位の重なりとは逆に、塗った範囲を100%とする)
@@ -171,7 +172,7 @@ function renderArteries(all, count) {
   $('arts').innerHTML = !all ? '' : (a.slice(0, 3).map(row).join('') || '<p class="hint">血管の領域の割り当てがない場所です。</p>') +
     (a.length > 3 ? `<details><summary>もっと見る(あと${a.length - 3}件)</summary>${a.slice(3).map(row).join('')}</details>` : '') +
     (a.length && none > 0.5 ? `<p class="hint">ほかの${pct(none)}は、割り当てがない場所です。</p>` : '') +
-    (est.length ? `<p><b>前脈絡叢動脈の可能性</b> <span class="tag un">推定</span></p>${est.map(row).join('')}<p class="hint">上の地図には区分がないため、論文の記述から作った推定の範囲との重なりです。上の割合とは足せません。</p>` : '')
+    (est.length ? `<p><b>前脈絡叢動脈の可能性</b> <span class="tag un">推定</span></p>${est.map(row).join('')}` : '')
 }
 
 // 線維の1本ごとに、通る格子を1mm未満の間隔で調べておく
@@ -231,7 +232,7 @@ function renderMarks() {
     if (last && last.v === v) last.b = z
     else out.push({ v, a: z, b: z })
   }
-  $('marks').innerHTML = out.filter((o) => o.v).map((o) => `<i class="${o.v === 2 ? 'e' : ''}" style="left:${at(o.a - 0.5)}%;width:${(100 * (o.b - o.a + 1)) / 150}%"></i>`).join('')
+  $('marks').innerHTML = out.filter((o) => o.v).map((o) => `<i class="${o.v === 2 ? 'e' : ''}" style="--a:${at(o.a - 0.5)}%;--n:${(100 * (o.b - o.a + 1)) / 150}%"></i>`).join('')
 }
 
 function setPan(p, z) {
@@ -452,6 +453,9 @@ function setPane(p) {
 
 // 軸位断を大きく置く。スマホで塗るときは軸位断だけ、それ以外は冠状断・矢状断も小さく並べる
 function arrange() {
+  // スマホでは、軸位断を動かすバーを画像の右はしに縦に置く
+  const bar = document.querySelector('.nav')
+  if (isNarrow.matches) $('view').append(bar); else $('tool').after(bar)
   if (mode !== 'lesion') return
   const { AXIAL, CORONAL, SAGITTAL } = SLICE_TYPE
   const w = isNarrow.matches ? 0.55 : 0.68
@@ -487,6 +491,14 @@ async function initLesion() {
   $('tabs').addEventListener('click', (e) => { if (e.target.dataset.mode) setMode(e.target.dataset.mode) })
   $('panes').addEventListener('click', (e) => { if (e.target.dataset.pane) { setPane(e.target.dataset.pane); document.querySelector('aside').scrollTop = 0 } })
   isNarrow.addEventListener('change', arrange)
+  $('vpanes').addEventListener('click', (e) => {
+    const v = e.target.dataset.vpane
+    if (!v) return
+    if ($('find').value) { $('find').value = ''; $('find').dispatchEvent(new Event('input')) }
+    document.body.dataset.vpane = v
+    for (const b of $('vpanes').children) b.setAttribute('aria-pressed', b === e.target)
+    document.querySelector('aside').scrollTop = 0
+  })
   $('tool').addEventListener('click', (e) => {
     if (!e.target.dataset.t) return
     tool = e.target.dataset.t

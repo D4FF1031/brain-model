@@ -11,22 +11,24 @@
   /* 図の中の色(このアプリで決めたもの。断面の塗りと同じ意味で使う) */
   --image:#000;--lesion:#f0686c;--est:#ffe08a;--artery:#8fa8ff;
   --side:380px;
-  --look:2026-12-31の2; /* 画面の「観察 → 表示」のいちばん下に出る。見た目を変えたら日付も変える */
+  --look:2026-12-31の3; /* 画面の「観察 → 表示」のいちばん下に出る。見た目を変えたら日付も変える */
 }
 *{box-sizing:border-box}
 body{margin:0;font:400 16px/1.7 var(--font-gothic);background:var(--paper);color:var(--ink);height:100dvh;display:flex;flex-direction:column}
 header{flex:none;display:flex;flex-wrap:wrap;gap:var(--space-2) var(--space-4);align-items:center;padding:var(--space-2) var(--space-3);background:var(--paper);border-bottom:1px solid var(--line)}
 h1{font:500 24px/1.4 var(--font-kaku);margin:0}
 main{flex:1;display:flex;min-height:0;position:relative}
-#view{position:relative;flex:1;min-width:0;background:var(--image)}
+#view{position:relative;flex:1;min-width:0;display:flex;flex-direction:column;background:var(--image)}
+#stage{position:relative;flex:1;min-height:0}
 canvas{position:absolute;inset:0;width:100%;height:100%;outline:none;touch-action:none}
 
 /* 画像の上の文字。画像の背景は、断面の画像の地と同じ黒にして境目を出さない */
 #labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 #labels span{position:absolute;font-weight:700;font-size:16px;line-height:1.4;padding:0 2px;background:color-mix(in srgb,var(--image) 67%,transparent);white-space:nowrap}
 #labels .name{color:var(--ink-muted);font-weight:400;font-size:14px}
-#here{position:absolute;left:0;right:0;bottom:0;margin:0;padding:2px 12px;background:color-mix(in srgb,var(--image) 80%,transparent);font-size:14px;pointer-events:none}
-#status{position:absolute;left:12px;bottom:36px;margin:0;padding:var(--space-2) var(--space-3);background:var(--surface);border:1px solid var(--line-strong);border-radius:var(--radius-sm)}
+/* 十字の位置の部位。画像に重ねず、下に決まった高さの欄を置く(高さが変わると画像も動くため) */
+#here{flex:none;box-sizing:border-box;height:28px;margin:0;padding:2px 12px;font-size:14px;line-height:24px;overflow:hidden}#here span+span{margin-left:12px;color:var(--ink-muted)}
+#status{position:absolute;left:12px;bottom:12px;margin:0;padding:var(--space-2) var(--space-3);background:var(--surface);border:1px solid var(--line-strong);border-radius:var(--radius-sm)}
 #status:empty{display:none}
 #pad{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:none}#pad[hidden]{display:none}
 #pad *{fill:none;stroke:var(--ink);stroke-width:1.5}
@@ -59,7 +61,7 @@ a{color:var(--action)}#sources{overflow-wrap:anywhere}
 /* 観察 */
 #tabs{display:flex;gap:var(--space-2)}
 body[data-vpane=st]:not([data-find]) :is(.v-fn,.v-dp),body[data-vpane=fn]:not([data-find]) :is(.v-st,.v-dp),body[data-vpane=dp]:not([data-find]) :is(.v-st,.v-fn,#findBox),body[data-find] .v-dp{display:none}
-body[data-mode=view]:not([data-vpane=dp]) #radioRow,body[data-mode=view][data-find] #radioRow,body:not([data-find]) .found{display:none}
+body:not([data-find]) .found{display:none}
 #findBox{padding:0 0 var(--space-2)}#side{margin-bottom:var(--space-2)}.v-dp #layout{margin-top:var(--space-3)}
 /* 表示していない部位は名前だけにする(探している間は全部出す) */
 #list:not([data-finding]) li:not(:has(input:checked)) :is(small,.fl,button){display:none}
@@ -130,7 +132,7 @@ body[data-mode=lesion] #panes,body[data-mode=view] #vpanes{display:flex}:is(#pan
   h1{font:700 15px/1.5 var(--font-gothic)} /* 見出しの書体は24px以上だけなので、小さくするときは本文の書体にする */
   #tabs{margin-left:auto}#tabs button{padding:4px var(--space-3)}
   main{flex-direction:column}
-  #view{flex:none;height:50dvh}
+  #view{flex:none;height:50dvh}body[data-mode=view] #view{height:calc(50dvh + 52px)}#here{height:52px}#here span{display:block}#here span+span{margin:0}
   #panes [data-pane=result]{display:block}
   body[data-pane=paint] .p-result,body[data-pane=result] .p-paint{display:none}
   body[data-mode=lesion][data-pane=paint] #view{flex:1;height:auto}body[data-mode=lesion][data-pane=paint] aside{flex:none;max-height:56dvh;padding:var(--space-1) var(--space-3) var(--space-2)}

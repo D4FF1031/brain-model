@@ -3,24 +3,26 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>脳地図</title>
-<meta name="claude:search" content="「脳地図」。正常な脳の構造を3Dと3断面で観察し、断面に病巣を塗って、重なった部位と割合を調べる学習用ページ。50あまりの部位と皮質脊髄路を日本語名で表示する。論文で報告された症状の候補も出す。深い青緑の暗い画面に色分けした構造が並ぶ。診断には使わない。">
+<title>BrainMap</title>
+<meta name="claude:search" content="「BrainMap」。正常な脳の構造を3Dと3断面で観察し、断面に病巣を塗って、重なった部位と割合を調べる学習用ページ。50あまりの部位と皮質脊髄路を日本語名で表示する。論文で報告された症状の候補も出す。深い青緑の暗い画面に色分けした構造が並ぶ。診断には使わない。">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=Zen+Kaku+Gothic+New:wght@500&display=swap" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="style.css">
 </head>
 <body data-vpane="st">
 <header>
-  <h1>脳地図</h1>
+  <h1>BrainMap</h1>
   <nav id="tabs"><button data-mode="view" aria-pressed="true">観察</button><button data-mode="lesion" aria-pressed="false">病巣</button></nav>
 </header>
 <main>
   <section id="view">
+    <div id="stage">
     <canvas id="gl"></canvas>
     <div id="labels" aria-hidden="true"></div>
     <svg id="pad" hidden></svg>
-    <p id="here"></p>
     <p id="status" role="status">データを読み込んでいます…</p>
+    </div>
+    <p id="here"></p>
   </section>
   <aside>
     <nav id="panes" class="m-lesion"><button data-pane="paint" aria-pressed="true">塗る</button><button data-pane="result" aria-pressed="false">結果</button><button data-pane="save" aria-pressed="false">保存・設定</button></nav>
@@ -104,7 +106,6 @@
     <label><input id="cut" type="checkbox"> 3Dの中に軸位断の画像を重ねる</label>
     </details>
     </section>
-    <label id="radioRow" class="p-save"><input id="radio" type="checkbox" checked> 放射線科の向き(画面の左=本人の右)</label>
     <section class="m-view v-dp">
     <details class="q" id="about"><summary>説明と注意</summary>
     <p>学習用です。症状の候補は、論文で報告された関連で、診断には使いません。</p>

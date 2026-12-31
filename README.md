@@ -1,4 +1,4 @@
-# 脳地図(brain-model)
+# BrainMap(brain-model)
 
 ## これは何?
 正常な脳の構造と神経線維を3Dで見て学ぶためのWebアプリです(個人の学習用)。

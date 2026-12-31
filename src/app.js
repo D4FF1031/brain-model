@@ -43,7 +43,7 @@ function showPos() {
   $('xOut').value = x === 0 ? '正中' : `${x < 0 ? '左' : '右'} ${Math.abs(x)}mm`
   $('yOut').value = `${y}mm`
   $('zOut').value = `${z}mm`
-  if (Object.keys(labelVols).length) $('here').textContent = namesAt()
+  if (Object.keys(labelVols).length) $('here').innerHTML = namesAt()
 }
 
 function moveTo(p) {
@@ -78,7 +78,6 @@ const NAMES = { [SLICE_TYPE.AXIAL]: '軸位断', [SLICE_TYPE.CORONAL]: '冠状�
 function drawLabels() {
   const box = $('labels')
   const r = $('gl').width / $('gl').clientWidth
-  const rad = nv.opts.isRadiologicalConvention
   let h = ''
   const put = (t, x, y, c = '') => { h += `<span class="${c}" style="left:${x}px;top:${y}px">${t}</span>` }
   for (const s of nv.screenSlices) {
@@ -86,14 +85,14 @@ function drawLabels() {
     if (!(w > 0)) continue
     const sag = s.axCorSag === SLICE_TYPE.SAGITTAL
     const bar = $('view').querySelector('.nav')?.offsetWidth // スマホで塗るとき、右はしに断面のバーがある
-    const lr = s.axCorSag === SLICE_TYPE.RENDER ? renderSides(nv.scene.renderAzimuth, nv.scene.renderElevation) : sag ? ['前', '後'] : rad ? ['右', '左'] : ['左', '右']
+    const lr = s.axCorSag === SLICE_TYPE.RENDER ? renderSides(nv.scene.renderAzimuth, nv.scene.renderElevation) : sag ? ['前', '後'] : ['右', '左']
     if (bar) { put(lr[0], 8, 8); put(lr[1], box.clientWidth - bar - 24, 8); continue }
     put(NAMES[s.axCorSag] ?? '', l + 6, t + 4, 'name')
     put(lr[0], l + 6, t + ht / 2 - 12)
     put(lr[1], l + w - 22, t + ht / 2 - 12)
     if (lr[2]) {
       put(lr[2], l + w / 2 - 8, t + 4)
-      put(lr[3], l + w / 2 - 8, Math.min(t + ht, box.clientHeight - $('here').offsetHeight) - 26) // 下の「十字の位置」に隠れない高さ
+      put(lr[3], l + w / 2 - 8, t + ht - 26)
     }
   }
   if (box.dataset.h !== h) { box.innerHTML = h; box.dataset.h = h }
@@ -169,9 +168,10 @@ function namesAt() {
   for (const [src, vol] of Object.entries(labelVols)) {
     const [i, j, k] = vol.mm2vox(pos)
     const n = vol.getValue(i, j, k)
-    for (const s of regions()) for (const d of SIDES) if (n && s.出典 === src && s.番号?.[d] === n) (s.血管 ? art : out).push(`${d} ${s.名前}`)
+    for (const s of regions()) for (const d of SIDES) if (n && s.出典 === src && s.番号?.[d] === n) (s.血管 ? art : out).push([d, s.名前])
   }
-  return (out.join(' / ') || '—') + (art.length ? ` | 血管:${art}` : '')
+  const say = (a) => a.map(([d, n], i) => (i && d === a[i - 1][0] ? n : `${d} ${n}`)).join('、') // 同じ側が続くときは、左右を繰り返さない
+  return `<span>${say(out) || '—'}</span>` + (art.length ? ` <span>血管:${say(art)}</span>` : '')
 }
 
 async function centerOf(s) {
@@ -378,7 +378,6 @@ function bindControls() {
     nv.drawScene()
   })
   $('cut').addEventListener('change', () => { updateCut(); nv.drawScene() })
-  $('radio').addEventListener('change', (e) => nv.setRadiologicalConvention(e.target.checked))
   ;['x', 'y', 'z'].forEach((k, i) => $(k).addEventListener('input', () => {
     const p = [...pos]; p[i] = +$(k).value; moveTo(p)
   }))

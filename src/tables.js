@@ -42,31 +42,26 @@ function ask(html, buttons) {
   })
 }
 
-// 多いときは上位だけを出し、残りは畳む
-const more = (a, n) => a.slice(0, n).join('') + (a.length > n ? `<details class="q"><summary>もっと見る(あと${a.length - n}件)</summary>${a.slice(n).join('')}</details>` : '')
-
 const cite = (o) => o.書籍 ? `${o.著者}${o.雑誌名}` : `${o.著者} ${o.年} ${o.雑誌名} ${o.DOI ? `doi:${o.DOI}` : `PubMed ${o.PMID}`}`
 const link = (o) => (o.DOI ? `https://doi.org/${o.DOI}` : `https://pubmed.ncbi.nlm.nih.gov/${o.PMID}/`)
 
 let LEVEL = {} // 根拠の段階の説明(強い順)
 let papers = [] // 論文の一覧の行(文献の情報を合わせたもの)
-const hidden = new Set() // 表示しない分類
+let groups = {} // 症状の分類(画面に出す順)
+const folded = new Set() // 畳んだ分類
 
 async function loadPapers() {
   const p = await (await fetch('config/paper_table.json')).json()
   papers = p.行.map((r) => ({ ...p.文献[r.文献], ...r }))
+  groups = p.症状の分類
   LEVEL = Object.fromEntries(['A', 'B', '本', 'C'].map((k) => [k, p.根拠[k]]))
   $('papers').textContent = `論文${Object.values(p.文献).filter((o) => !o.書籍).length}本と教科書1冊、最終確認日 ${p.最終確認日}`
   $('levels').textContent = '根拠の目安:' + Object.entries(LEVEL).map(([k, v]) => `${k}=${v}`).join(' / ') + '。Cは「報告が少ない候補」に分け、件数に入れていません。'
   $('candBtn').addEventListener('click', () => showCandidates(true))
   $('candClose').addEventListener('click', () => showCandidates(false))
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) showCandidates(false) })
-  $('classes').addEventListener('click', (e) => {
-    const { c } = e.target.dataset
-    if (c === undefined) return
-    hidden[hidden.has(c) ? 'delete' : 'add'](c)
-    updateCandidates()
-  })
+  // 畳んだ分類は、塗り直しても畳んだままにする
+  $('cands').addEventListener('toggle', (e) => { const { g } = e.target.dataset; if (g) folded[e.target.open ? 'delete' : 'add'](g) }, true)
 }
 
 // 論文の1行が、塗った範囲にあてはまる側を返す。over(部位ID, 側) は重なりの割合(%)。組合せは、同じ側ですべての部位に重なるとき
@@ -91,17 +86,15 @@ function showCandidates(on) {
 function updateCandidates() {
   const thr = +$('thr').value
   const nameOf = (id) => conf.構造.find((s) => s.id === id).名前
-  $('classes').innerHTML = [...new Set(papers.map((r) => r.分類))].map((c) => `<button data-c="${esc(c)}" aria-pressed="${!hidden.has(c)}">${esc(c)}</button>`).join('')
   const hits = lesionHits.filter((h) => h.割合 >= thr)
   const label = (n) => { $('candBtn').textContent = '症状の候補' + (n === null ? '' : `(${n}件)`); $('candBtn').disabled = n === null }
   if (!hits.length) { label(null); showCandidates(false); $('cands').innerHTML = ''; return }
   const over = (id, d) => lesionHits.find((h) => h.s.id === id && h.d === d)?.割合 ?? 0
   const top = (m) => Math.max(...m.flat().map(([, , v]) => v))
   const all = papers.map((r) => [r, matchRow(r, over, thr)]).filter(([, m]) => m.length).sort(([, a], [, b]) => top(b) - top(a)) // 重なりの大きい順
-  const open = all.filter(([r]) => !hidden.has(r.分類))
   // 同じ症状は1つにまとめる。論文が C(報告が少ない)だけの症状は分けて出し、件数に入れない
   const words = new Map()
-  for (const x of open) for (const n of x[0].症状名) words.set(n, [...(words.get(n) ?? []), x])
+  for (const x of all) for (const n of x[0].症状名) words.set(n, [...(words.get(n) ?? []), x])
   const best = (a) => Object.keys(LEVEL).find((k) => a.some(([r]) => r.根拠 === k))
   const found = [...words].filter(([, a]) => best(a) !== 'C'); const few = [...words].filter(([, a]) => best(a) === 'C')
   label(found.length)
@@ -121,8 +114,8 @@ function updateCandidates() {
     const at = new Map(a.flatMap(([, m]) => m.flat()).sort((x, y) => y[2] - x[2]).map(([id, d]) => [`${d} ${nameOf(id)}`, 1]))
     return `<details class="cand"><summary><b>${esc(n)}</b><small>${[...at.keys()][0]}${at.size > 1 ? 'など' : ''}</small><span class="tag">${best(a)}</span></summary>${a.map(row).join('')}</details>`
   }
-  $('cands').innerHTML = (more(found.map(card), 10) || '<p class="hint">あてはまる候補はありません。</p>') +
+  const byGroup = Object.entries(groups).map(([g, names]) => [g, found.filter(([n]) => names.includes(n))]).filter(([, a]) => a.length)
+  $('cands').innerHTML = (byGroup.map(([g, a]) => `<details class="grp" data-g="${esc(g)}"${folded.has(g) ? '' : ' open'}><summary>${esc(g)}<small>${a.length}</small></summary>${a.map(card).join('')}</details>`).join('') || '<p class="hint">あてはまる候補はありません。</p>') +
     (few.length ? `<details class="q" id="few"><summary>報告が少ない候補(${few.length}件)</summary>${few.map(card).join('')}</details>` : '') +
-    (all.length > open.length ? `<p class="hint">分類の絞り込みで${all.length - open.length}件を隠しています。</p>` : '') +
     (rest.length ? `<details class="q"><summary>候補のない部位(${rest.length}か所)</summary>${none.length ? `<p>調べた論文に記載なし:${say(none)}</p>` : ''}${cond.length ? `<p>記載はあるが、左右や組合せの条件が合わない:${say(cond)}</p>` : ''}</details>` : '')
 }

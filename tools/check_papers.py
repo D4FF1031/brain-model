@@ -11,7 +11,7 @@ bad, seen, used = [], set(), set()
 for r in p['行']:
     h = f"{r['行ID']}「{r['症状'][:15]}」"
     bad += [f'{h}: 部位ID「{i}」が一覧にない' for i in r['部位ID'] if i not in ids]
-    bad += [f'{h}: {c}が空' for c in ('文献', '部位ID', '症状名', '症状', '分類', '補足', '根拠') if not r.get(c)]
+    bad += [f'{h}: {c}が空' for c in ('文献', '部位ID', '症状名', '症状', '補足', '根拠') if not r.get(c)]
     if r['文献'] not in p['文献']:
         bad.append(f'{h}: 文献がない')
     if r['行ID'] in seen:
@@ -23,6 +23,10 @@ for r in p['行']:
     if r.get('根拠') not in p['根拠']:
         bad.append(f'{h}: 根拠の段階が違う')
     seen.add(r['行ID']); used.add(r['文献'])
+names = {n for r in p['行'] for n in r['症状名']}
+placed = [n for v in p['症状の分類'].values() for n in v]
+bad += [f'症状名「{n}」: 「症状の分類」に{placed.count(n)}回ある(1回だけにする)' for n in names if placed.count(n) != 1]
+bad += [f'症状の分類「{n}」: 使われていない' for n in placed if n not in names]
 for k, v in p['文献'].items():
     if k not in used:
         bad.append(f'文献「{k}」: 使われていない')

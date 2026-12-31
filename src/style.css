@@ -11,7 +11,7 @@
   /* 図の中の色(このアプリで決めたもの。断面の塗りと同じ意味で使う) */
   --image:#000;--lesion:#f0686c;--est:#ffe08a;--artery:#8fa8ff;
   --side:380px;
-  --look:2026-12-31の4; /* 画面の「観察 → 表示」のいちばん下に出る。見た目を変えたら日付も変える */
+  --look:2026-12-31の5; /* 画面の「観察 → 表示」のいちばん下に出る。見た目を変えたら日付も変える */
 }
 *{box-sizing:border-box}
 body{margin:0;font:400 16px/1.7 var(--font-gothic);background:var(--paper);color:var(--ink);height:100dvh;display:flex;flex-direction:column}
@@ -122,9 +122,10 @@ body[data-mode=lesion] #panes,body[data-mode=view] #vpanes{display:flex}:is(#pan
 
 /* 症状の候補 */
 #cpanel{position:absolute;top:0;right:0;bottom:0;width:var(--side);overflow-y:auto;overscroll-behavior:contain;background:var(--surface);border-left:1px solid var(--line-strong);z-index:2}#cpanel[hidden]{display:none}
-#cpanel .body{padding:var(--space-1) var(--space-3) var(--space-4)}#clsBox{margin:var(--space-2) 0}
+#cpanel .body{padding:var(--space-1) var(--space-3) var(--space-4)}
+.grp{margin:0 0 var(--space-3)}.grp>summary{padding:var(--space-2) 0;font-weight:700;font-size:15px;color:var(--action)}.grp>summary small{margin-left:var(--space-2);font-size:14px;font-weight:400;color:var(--ink-muted)}
 .cand{margin:0;border-top:1px solid var(--line)}.cand>summary{display:flex;align-items:center;gap:var(--space-2);min-height:44px;padding:4px 0;list-style:none}.cand>summary::-webkit-details-marker{display:none}
-.cand b{font-size:16px}.cand>summary b{flex:1}.cand>summary small{font-size:14px;color:var(--ink-muted);text-align:right}.cand .tag{flex:none;margin:0}
+.cand b{font-size:16px;font-weight:400}.cand[open]>summary b{font-weight:700}.cand>summary b{flex:1}.cand>summary small{font-size:14px;color:var(--ink-muted);text-align:right}.cand .tag{flex:none;margin:0}
 .src{padding:var(--space-2) 0 var(--space-2) 12px;border-top:1px solid var(--line);font-size:14px;color:var(--ink-muted)}.src p{margin:2px 0}.src p:first-child{font-size:16px;color:var(--ink)}.src .tag{margin-right:var(--space-2)}
 #swap{padding:var(--space-1) 0 12px}#swap p{margin:var(--space-1) 0}#swap h3{margin:12px 0 var(--space-1);font:700 15px/1.5 var(--font-gothic)}#swap details{margin:2px 0 0}
 

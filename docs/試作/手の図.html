@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>手を伸ばす調整の試作</title>
+<meta name="claude:search" content="机の上のコップに手を伸ばす1回の動きを、スローで見る日本語の試作ページ。実際の手、遅れて届く感覚の手、見積もった今の手を重ねて表示し、動きの途中でコップをずらしたり、見積もりを切って比べたりできる。黒に近い背景の、上から見た机の図。">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=Zen+Kaku+Gothic+New:wght@500&display=swap">
+<style>
+:root{color-scheme:dark;--paper:#060d11;--surface:#0c171c;--ink:#e4eef1;--muted:#8c9ea6;--line:#1b282e;--button:#2b3e46;--action:#6fd3e6;--fill:#1d424e;--sense:#ffe08a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;height:100dvh;display:flex;flex-direction:column;background:var(--paper);color:var(--ink);font:16px/1.6 "BIZ UDPGothic","Yu Gothic UI","Meiryo","Noto Sans JP",sans-serif}
+#stage{flex:1;min-height:300px;position:relative;background:#000}
+canvas{position:absolute;inset:0;width:100%;height:100%}
+#clock{position:absolute;left:16px;top:12px;margin:0;font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums}
+#gap{position:absolute;right:16px;top:12px;margin:0;font-size:14px;color:var(--sense);font-variant-numeric:tabular-nums}
+footer{flex:none;width:100%;max-width:640px;margin:0 auto;padding:12px 16px 16px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+button{font:inherit;min-height:48px;padding:6px 10px;border:1px solid var(--button);border-radius:6px;background:transparent;color:inherit;cursor:pointer}
+button[aria-pressed=true],#go{font-weight:700;background:var(--fill);border-color:var(--action)}
+button:focus-visible,summary:focus-visible{outline:2px solid var(--action);outline-offset:2px}
+details{grid-column:1/-1;font-size:14px;color:var(--muted)}summary{cursor:pointer;min-height:32px;display:list-item}details p{margin:4px 0}a{color:var(--action)}
+</style></head><body>
+<div id="stage"><canvas id="c" role="img" aria-label="上から見た机。手がコップへ伸びる"></canvas><p id="clock"></p><p id="gap"></p></div>
+<footer>
+<button id="go">動かす</button><button id="shift">コップをずらす</button>
+<button id="on" aria-pressed="true">見積もりあり</button><button id="off" aria-pressed="false">感覚だけ</button>
+<details><summary>考え方のモデル・出典</summary>
+<p>感覚は0.14秒遅れて届くとし、最初の計画(FF)と、ずれの修正(FB)を足して手を動かす計算です。揺れの大きさは計算の設定で変わり、患者さんの失調を再現したものではありません。</p>
+<p><a href="https://doi.org/10.1016/s1364-6613(00)01537-0">Desmurget 2000</a>(総説)、<a href="https://doi.org/10.1007/s12311-008-0072-6">Miall 2008</a>(健常者の実験)。どちらも要旨だけ確認。</p></details>
+</footer>
+<script>
+{
+const $ = (id) => document.getElementById(id)
+// 計算の設定。長さはcm、時間は秒
+const DT = 0.005, LATE = 28, TIME = 0.9, KP = 20, KD = 2, DRAG = 4, ARM = 0.93, SLOW = 5
+const CUPS = [[0, 33], [10, 30]]
+
+// 今の位置・速さ・加速から、目標へなめらかに着く計画(最小ジャーク)。[位置, 速さ, 加速]
+function plan([p, v, a], goal, D, t) {
+  const u = t / D
+  if (u >= 1) return [goal, 0, 0]
+  const b = v * D, c = a * D * D / 2, r = goal - p - b - c, q = -b - 2 * c, w = -2 * c
+  const d = 10 * r - 4 * q + w / 2, e = -15 * r + 7 * q - w, f = 6 * r - 3 * q + w / 2
+  return [p + b * u + c * u ** 2 + d * u ** 3 + e * u ** 4 + f * u ** 5,
+    (b + 2 * c * u + 3 * d * u ** 2 + 4 * e * u ** 3 + 5 * f * u ** 4) / D,
+    (2 * c + 6 * d * u + 12 * e * u ** 2 + 20 * f * u ** 3) / D / D]
+}
+
+// 1回の動き。腕の本当の動き方と、見積もりの中の腕は少しだけ違う(ARM)
+function newMove(guess, cup) {
+  return { guess, i: 0, x: [0, 0], v: [0, 0], cup, seen: cup, hist: [], cups: [], cmd: [], est: [0, 0], late: [0, 0],
+    from: [[0, 0, 0], [0, 0, 0]], t0: 0, D: TIME, path: [[0, 0]], still: 0, done: false, moved: false }
+}
+function step(m) {
+  const t = m.i * DT, k0 = Math.max(0, m.i - LATE)
+  m.hist.push([...m.x, ...m.v]); m.cups.push(m.cup)
+  const want = () => [0, 1].map((a) => plan(m.from[a], m.seen[a], m.D, t - m.t0))
+  let ref = want()
+  if (m.cups[k0] !== m.seen) { m.from = ref; m.t0 = t; m.D = Math.max(0.5, TIME + 0.1 - t); m.seen = m.cups[k0]; ref = want() } // 目で見たコップも遅れて届く
+  const e = [...m.hist[k0]]
+  m.late = e.slice(0, 2)
+  if (m.guess) for (let k = k0; k < m.i; k++) for (const a of [0, 1]) { e[a] += e[a + 2] * DT; e[a + 2] += (m.cmd[k][a] - DRAG * e[a + 2]) * DT } // 遅れの分を、出した指令から進める
+  m.est = e.slice(0, 2)
+  const u = [0, 1].map((a) => ref[a][2] + DRAG * ref[a][1] + KP * (ref[a][0] - e[a]) + KD * (ref[a][1] - e[a + 2]))
+  m.cmd.push(u)
+  for (const a of [0, 1]) { m.x[a] += m.v[a] * DT; m.v[a] += (ARM * u[a] - DRAG * m.v[a]) * DT }
+  m.path.push([...m.x]); m.i++
+  const near = Math.hypot(m.x[0] - m.cup[0], m.x[1] - m.cup[1]) < 0.7 && Math.hypot(...m.v) < 2 && m.seen === m.cup
+  m.still = near ? m.still + 1 : 0
+  m.done = m.still > 40 || m.i > 800
+}
+
+let spot = 0, guess = true, move = newMove(true, CUPS[0]), running = false, last = 0, left = 0
+const kept = {} // 比べるために残す、前の軌跡
+
+const css = getComputedStyle(document.documentElement), col = (n) => css.getPropertyValue('--' + n).trim()
+function draw() {
+  const c = $('c'), g = c.getContext('2d'), r = devicePixelRatio || 1, W = c.clientWidth, H = c.clientHeight
+  if (c.width !== Math.round(W * r)) c.width = Math.round(W * r)
+  if (c.height !== Math.round(H * r)) c.height = Math.round(H * r)
+  g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, W, H)
+  const k = Math.min((H - 56) / 54, W / 42), xy = ([x, y]) => [W / 2 + (x - 3) * k, H - 10 * k - y * k]
+  g.lineCap = g.lineJoin = 'round'
+  const text = (s, [x, y], color, side) => { g.font = '700 14px "BIZ UDPGothic","Yu Gothic UI","Meiryo","Noto Sans JP",sans-serif'; g.textAlign = side; g.textBaseline = 'middle'; g.lineWidth = 4; g.strokeStyle = '#000'; g.strokeText(s, x, y); g.fillStyle = color; g.fillText(s, x, y) }
+  const trail = (p, color, a, dash) => { g.globalAlpha = a; g.strokeStyle = color; g.lineWidth = 2; g.setLineDash(dash); g.beginPath(); p.forEach((v, i) => g[i ? 'lineTo' : 'moveTo'](...xy(v))); g.stroke(); g.setLineDash([]); g.globalAlpha = 1 }
+  // コップ
+  const [cx, cy] = xy(move.cup)
+  g.strokeStyle = col('ink'); g.lineWidth = 2
+  g.beginPath(); g.arc(cx, cy, 4 * k, 0, 7); g.stroke(); g.beginPath(); g.arc(cx, cy, 3.2 * k, 0, 7); g.fillStyle = '#13262d'; g.fill()
+  g.beginPath(); g.arc(cx + 4.6 * k, cy, 1.5 * k, -2, 2); g.stroke()
+  // 軌跡
+  const other = kept[guess ? 'off' : 'on']
+  if (other && other.moved === move.moved) trail(other.path, col('muted'), 0.7, [3, 6])
+  trail(move.path, col('ink'), 0.8, [])
+  // 手
+  const hand = ([x, y], color, a, solid) => {
+    const [px, py] = xy([x, y]); g.globalAlpha = a; g.strokeStyle = g.fillStyle = color
+    const ang = Math.atan2(x - 8, y + 26); g.save(); g.translate(px, py); g.rotate(ang)
+    const part = (w, pts) => { g.lineWidth = w * k; g.beginPath(); pts.forEach((v, i) => g[i ? 'lineTo' : 'moveTo'](v[0] * k, v[1] * k)); g.stroke() }
+    if (solid) part(2.4, [[0, 3], [0, 70]])
+    for (const [fx, fy] of [[-1.5, -3.6], [-0.5, -4.2], [0.6, -4], [1.6, -3.2]]) part(0.8, [[fx * 0.8, 0], [fx, fy]])
+    part(0.9, [[-1.4, 1], [-3, -1]])
+    g.beginPath(); g.ellipse(0, 0.6 * k, 2.1 * k, 2.4 * k, 0, 0, 7); g.fill(); g.restore(); g.globalAlpha = 1
+  }
+  hand(move.x, col('ink'), 1, true)
+  const gap = Math.hypot(move.x[0] - move.late[0], move.x[1] - move.late[1])
+  hand(move.late, col('sense'), Math.min(0.75, gap / 4), false)
+  const [hx, hy] = xy(move.x), [lx, ly] = xy(move.late)
+  if (guess) { const [ex, ey] = xy(move.est); g.strokeStyle = col('action'); g.lineWidth = 3; g.beginPath(); g.arc(ex, ey, 5.4 * k, 0, 7); g.stroke() }
+  text('実際の手', [hx + 6.6 * k, hy + (guess ? 10 : 0)], col('ink'), 'left')
+  if (guess) text('見積もった手', [hx + 6.6 * k, hy - 10], col('action'), 'left')
+  text('感覚の手', [lx - 6.6 * k, ly], col('sense'), 'right')
+  $('clock').textContent = `${(move.i * DT).toFixed(2)}秒(スロー 1/${SLOW})`
+  $('gap').textContent = `感覚とのずれ ${gap.toFixed(1)}cm`
+}
+function label() { $('go').textContent = running ? '一時停止' : move.done ? 'もう一度' : move.i ? '続ける' : '動かす' }
+function frame(now) {
+  if (!running) return
+  left += Math.min(50, now - last) / 1000 / SLOW; last = now
+  while (left >= DT && !move.done) { step(move); left -= DT }
+  if (move.done) { running = false; kept[guess ? 'on' : 'off'] = move; label() }
+  draw()
+  if (running) requestAnimationFrame(frame)
+}
+$('go').onclick = () => {
+  if (running) running = false
+  else {
+    if (move.done) { spot = 0; move = newMove(guess, CUPS[0]) }
+    running = true; last = performance.now(); left = 0; requestAnimationFrame(frame)
+  }
+  label()
+}
+$('shift').onclick = () => { if (move.done) { move = newMove(guess, CUPS[spot]) } spot = 1 - spot; move.cup = CUPS[spot]; if (move.i) move.moved = true; else move.seen = move.cup; draw(); label() }
+function choose(v) {
+  guess = v; running = false; spot = 0; move = newMove(v, CUPS[0])
+  $('on').setAttribute('aria-pressed', v); $('off').setAttribute('aria-pressed', !v); label(); draw()
+}
+$('on').onclick = () => choose(true)
+$('off').onclick = () => choose(false)
+const ro = new ResizeObserver(draw); ro.observe($('stage'))
+document.fonts?.ready.then(draw)
+window.test = { newMove, step, CUPS, get move() { return move } }
+}
+</script></body></html>

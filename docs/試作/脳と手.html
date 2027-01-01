@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>脳と手の調整の試作</title>
+<meta name="claude:search" content="机の上のコップに手を伸ばす間に、脳の中を行き来する信号を、スローで一緒に見る日本語の試作ページ。半透明の3Dの脳の中を、指令、指令の写し、遅れた感覚、手の見積もりの4色の粒が流れ、上から見た机の図で手が動く。コップをずらす、感覚だけにして比べる、ができる。黒に近い背景。">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=Zen+Kaku+Gothic+New:wght@500&display=swap">
+<style>
+:root{color-scheme:dark;--paper:#060d11;--surface:#0c171c;--ink:#e4eef1;--muted:#8c9ea6;--line:#1b282e;--button:#2b3e46;--action:#6fd3e6;--fill:#1d424e;--sense:#ffe08a;--copy:#b9a7ff}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;height:100dvh;display:flex;flex-direction:column;background:var(--paper);color:var(--ink);font:16px/1.6 "BIZ UDPGothic","Yu Gothic UI","Meiryo","Noto Sans JP",sans-serif}
+main{flex:1;min-height:0;display:grid;grid-template-rows:minmax(0,1fr) minmax(0,1fr)}
+#brain,#stage{position:relative;background:#000;overflow:hidden}#brain{border-bottom:1px solid var(--line);touch-action:none;cursor:grab}
+@media(min-width:760px){main{grid-template:minmax(0,1fr)/minmax(0,1.15fr) minmax(0,1fr)}#brain{border-bottom:0;border-right:1px solid var(--line)}}
+#names{position:absolute;left:0;right:0;top:10px;margin:0;padding:0 8px;display:flex;flex-wrap:wrap;justify-content:center;gap:2px 12px;list-style:none;font-size:14px;pointer-events:none}#names li::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--c);margin-right:5px}#names li{color:var(--c)}#names li.no{opacity:.35;text-decoration:line-through}
+#wait{position:absolute;inset:0;display:grid;place-items:center;margin:0;color:var(--muted);font-size:14px;pointer-events:none}
+canvas{position:absolute;inset:0;width:100%;height:100%}
+#clock{position:absolute;left:16px;top:12px;margin:0;font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums}
+#gap{position:absolute;right:16px;top:12px;margin:0;font-size:14px;color:var(--sense);font-variant-numeric:tabular-nums}
+footer{flex:none;width:100%;max-width:640px;margin:0 auto;padding:12px 16px 16px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+button{font:inherit;min-height:48px;padding:6px 10px;border:1px solid var(--button);border-radius:6px;background:transparent;color:inherit;cursor:pointer}
+button[aria-pressed=true],#go{font-weight:700;background:var(--fill);border-color:var(--action)}
+button:focus-visible,summary:focus-visible{outline:2px solid var(--action);outline-offset:2px}
+details{grid-column:1/-1;font-size:14px;color:var(--muted)}summary{cursor:pointer;min-height:32px;display:list-item}details p{margin:4px 0}a{color:var(--action)}
+</style></head><body>
+<main><div id="brain"><canvas id="gl"></canvas><canvas id="sig" role="img" aria-label="脳の中の信号の流れ"></canvas><ul id="names"><li style="--c:var(--ink)">指令</li><li class="g" style="--c:var(--copy)">指令の写し</li><li style="--c:var(--sense)">感覚</li><li class="g" style="--c:var(--action)">見積もり</li></ul><p id="wait">脳を読み込んでいます…</p></div>
+<div id="stage"><canvas id="c" role="img" aria-label="上から見た机。手がコップへ伸びる"></canvas><p id="clock"></p><p id="gap"></p></div></main>
+<footer>
+<button id="go">動かす</button><button id="shift">コップをずらす</button>
+<button id="on" aria-pressed="true">見積もりあり</button><button id="off" aria-pressed="false">感覚だけ</button>
+<details><summary>考え方のモデル・出典</summary>
+<p>感覚は0.14秒遅れて届くとし、最初の計画(FF)と、ずれの修正(FB)を足して手を動かす計算です。揺れの大きさは計算の設定で変わり、患者さんの失調を再現したものではありません。見積もりは小脳だけでなく、頭頂葉も関わるとされます。</p>
+<p>実線は線維のデータ、点線は模式図です。粒の多さは計算の信号の強さ、粒の速さは見やすさで決めています。「感覚だけ」では、感覚が視床を通って大脳へ直接届くとしています。</p>
+<p><a href="https://doi.org/10.1016/s1364-6613(00)01537-0">Desmurget 2000</a>(総説)、<a href="https://doi.org/10.1007/s12311-008-0072-6">Miall 2008</a>(健常者の実験)。どちらも要旨だけ確認。</p></details>
+</footer>
+<script src="vendor/niivue-0.69.0.umd.js"></script>
+<script>
+{
+const $ = (id) => document.getElementById(id)
+// 計算の設定。長さはcm、時間は秒
+const DT = 0.005, LATE = 28, TIME = 0.9, KP = 20, KD = 2, DRAG = 4, ARM = 0.93, SLOW = 6
+const CUPS = [[0, 33], [10, 30]]
+
+// 今の位置・速さ・加速から、目標へなめらかに着く計画(最小ジャーク)。[位置, 速さ, 加速]
+function plan([p, v, a], goal, D, t) {
+  const u = t / D
+  if (u >= 1) return [goal, 0, 0]
+  const b = v * D, c = a * D * D / 2, r = goal - p - b - c, q = -b - 2 * c, w = -2 * c
+  const d = 10 * r - 4 * q + w / 2, e = -15 * r + 7 * q - w, f = 6 * r - 3 * q + w / 2
+  return [p + b * u + c * u ** 2 + d * u ** 3 + e * u ** 4 + f * u ** 5,
+    (b + 2 * c * u + 3 * d * u ** 2 + 4 * e * u ** 3 + 5 * f * u ** 4) / D,
+    (2 * c + 6 * d * u + 12 * e * u ** 2 + 20 * f * u ** 3) / D / D]
+}
+
+// 1回の動き。腕の本当の動き方と、見積もりの中の腕は少しだけ違う(ARM)
+function newMove(guess, cup) {
+  return { guess, i: 0, x: [0, 0], v: [0, 0], cup, seen: cup, hist: [], cups: [], cmd: [], est: [0, 0], late: [0, 0],
+    from: [[0, 0, 0], [0, 0, 0]], t0: 0, D: TIME, path: [[0, 0]], sent: [], still: 0, done: false, moved: false }
+}
+function step(m) {
+  const t = m.i * DT, k0 = Math.max(0, m.i - LATE)
+  m.hist.push([...m.x, ...m.v]); m.cups.push(m.cup)
+  const want = () => [0, 1].map((a) => plan(m.from[a], m.seen[a], m.D, t - m.t0))
+  let ref = want()
+  if (m.cups[k0] !== m.seen) { m.from = ref; m.t0 = t; m.D = Math.max(0.5, TIME + 0.1 - t); m.seen = m.cups[k0]; ref = want() } // 目で見たコップも遅れて届く
+  const e = [...m.hist[k0]]
+  m.late = e.slice(0, 2)
+  if (m.guess) for (let k = k0; k < m.i; k++) for (const a of [0, 1]) { e[a] += e[a + 2] * DT; e[a + 2] += (m.cmd[k][a] - DRAG * e[a + 2]) * DT } // 遅れの分を、出した指令から進める
+  m.est = e.slice(0, 2)
+  const u = [0, 1].map((a) => ref[a][2] + DRAG * ref[a][1] + KP * (ref[a][0] - e[a]) + KD * (ref[a][1] - e[a + 2]))
+  m.cmd.push(u)
+  m.sent.push([Math.hypot(...u) / 260, Math.hypot(...m.v) / 60, Math.hypot(e[2], e[3]) / 60]) // 信号の強さ:指令、感覚、見積もり
+  for (const a of [0, 1]) { m.x[a] += m.v[a] * DT; m.v[a] += (ARM * u[a] - DRAG * m.v[a]) * DT }
+  m.path.push([...m.x]); m.i++
+  const near = Math.hypot(m.x[0] - m.cup[0], m.x[1] - m.cup[1]) < 0.7 && Math.hypot(...m.v) < 2 && m.seen === m.cup
+  m.still = near ? m.still + 1 : 0
+  m.done = m.still > 40 || m.i > 800
+}
+
+// 腕の中の信号。白は手へ下り、黄は手から上がる
+function inArm(g, k) {
+  for (const [side, color, way, n] of [[-0.6, col('ink'), 1, 0], [0.6, col('sense'), -1, 1]]) {
+    g.fillStyle = color
+    for (let j = move.i - (move.i % 3); j > move.i - 16 && j >= 0; j -= 3) {
+      const f = (move.i - j) / 16, p = Math.min(1, move.sent[j]?.[n] ?? 0)
+      if (p < 0.06) continue
+      g.globalAlpha = 0.35 + 0.65 * p; g.beginPath(); g.arc(side * k, (way > 0 ? 36 * (1 - f) + 3 : 36 * f + 3) * k, 0.2 * k + 0.35 * k * p, 0, 7); g.fill()
+    }
+  }
+  g.globalAlpha = 1
+}
+
+let spot = 0, guess = true, move = newMove(true, CUPS[0]), running = false, last = 0, left = 0
+const kept = {} // 比べるために残す、前の軌跡
+
+const css = getComputedStyle(document.documentElement), col = (n) => css.getPropertyValue('--' + n).trim()
+function draw() {
+  const c = $('c'), g = c.getContext('2d'), r = devicePixelRatio || 1, W = c.clientWidth, H = c.clientHeight
+  if (c.width !== Math.round(W * r)) c.width = Math.round(W * r)
+  if (c.height !== Math.round(H * r)) c.height = Math.round(H * r)
+  g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, W, H)
+  const k = Math.min((H - 34) / 52, W / 42), xy = ([x, y]) => [W / 2 + (x - 3) * k, H - 7 * k - y * k]
+  g.lineCap = g.lineJoin = 'round'
+  const text = (s, [x, y], color, side) => { g.font = '700 14px "BIZ UDPGothic","Yu Gothic UI","Meiryo","Noto Sans JP",sans-serif'; g.textAlign = side; g.textBaseline = 'middle'; g.lineWidth = 4; g.strokeStyle = '#000'; g.strokeText(s, x, y); g.fillStyle = color; g.fillText(s, x, y) }
+  const trail = (p, color, a, dash) => { g.globalAlpha = a; g.strokeStyle = color; g.lineWidth = 2; g.setLineDash(dash); g.beginPath(); p.forEach((v, i) => g[i ? 'lineTo' : 'moveTo'](...xy(v))); g.stroke(); g.setLineDash([]); g.globalAlpha = 1 }
+  // コップ
+  const [cx, cy] = xy(move.cup)
+  g.strokeStyle = col('ink'); g.lineWidth = 2
+  g.beginPath(); g.arc(cx, cy, 4 * k, 0, 7); g.stroke(); g.beginPath(); g.arc(cx, cy, 3.2 * k, 0, 7); g.fillStyle = '#13262d'; g.fill()
+  g.beginPath(); g.arc(cx + 4.6 * k, cy, 1.5 * k, -2, 2); g.stroke()
+  // 軌跡
+  const other = kept[guess ? 'off' : 'on']
+  if (other && other.moved === move.moved) trail(other.path, col('muted'), 0.7, [3, 6])
+  trail(move.path, col('ink'), 0.8, [])
+  // 手
+  const hand = ([x, y], color, a, solid) => {
+    const [px, py] = xy([x, y]); g.globalAlpha = a; g.strokeStyle = g.fillStyle = color
+    const ang = Math.atan2(x - 8, y + 26); g.save(); g.translate(px, py); g.rotate(ang)
+    const part = (w, pts) => { g.lineWidth = w * k; g.beginPath(); pts.forEach((v, i) => g[i ? 'lineTo' : 'moveTo'](v[0] * k, v[1] * k)); g.stroke() }
+    if (solid) { g.strokeStyle = '#2b3e46'; part(3, [[0, 3], [0, 70]]); inArm(g, k); g.strokeStyle = g.fillStyle = color }
+    for (const [fx, fy] of [[-1.5, -3.6], [-0.5, -4.2], [0.6, -4], [1.6, -3.2]]) part(0.8, [[fx * 0.8, 0], [fx, fy]])
+    part(0.9, [[-1.4, 1], [-3, -1]])
+    g.beginPath(); g.ellipse(0, 0.6 * k, 2.1 * k, 2.4 * k, 0, 0, 7); g.fill(); g.restore(); g.globalAlpha = 1
+  }
+  hand(move.x, col('ink'), 1, true)
+  const gap = Math.hypot(move.x[0] - move.late[0], move.x[1] - move.late[1])
+  hand(move.late, col('sense'), Math.min(0.75, gap / 4), false)
+  const [hx, hy] = xy(move.x), [lx, ly] = xy(move.late)
+  if (guess) { const [ex, ey] = xy(move.est); g.strokeStyle = col('action'); g.lineWidth = 3; g.beginPath(); g.arc(ex, ey, 5.4 * k, 0, 7); g.stroke() }
+  text('実際の手', [hx + 6.6 * k, hy + (guess ? 10 : 0)], col('ink'), 'left')
+  if (guess) text('見積もった手', [hx + 6.6 * k, hy - 10], col('action'), 'left')
+  text('感覚の手', [lx - 6.6 * k, ly], col('sense'), 'right')
+  $('clock').textContent = `${(move.i * DT).toFixed(2)}秒(スロー 1/${SLOW})`
+  $('gap').textContent = `感覚とのずれ ${gap.toFixed(1)}cm`
+}
+function label() {
+  for (const li of document.querySelectorAll('#names .g')) li.className = guess ? 'g' : 'g no'
+  $('go').textContent = running ? '一時停止' : move.done ? 'もう一度' : move.i ? '続ける' : '動かす' }
+function frame(now) {
+  if (!running) return
+  left += Math.min(50, now - last) / 1000 / SLOW; last = now
+  while (left >= DT && !move.done) { step(move); left -= DT }
+  if (move.done) { running = false; kept[guess ? 'on' : 'off'] = move; label() }
+  draw(); drawBrain()
+  if (running) requestAnimationFrame(frame)
+}
+$('go').onclick = () => {
+  if (running) running = false
+  else {
+    if (move.done) { spot = 0; move = newMove(guess, CUPS[0]) }
+    running = true; last = performance.now(); left = 0; requestAnimationFrame(frame)
+  }
+  label()
+}
+$('shift').onclick = () => { if (move.done) { move = newMove(guess, CUPS[spot]) } spot = 1 - spot; move.cup = CUPS[spot]; if (move.i) move.moved = true; else move.seen = move.cup; draw(); drawBrain(); label() }
+function choose(v) {
+  guess = v; running = false; spot = 0; move = newMove(v, CUPS[0])
+  $('on').setAttribute('aria-pressed', v); $('off').setAttribute('aria-pressed', !v); label(); draw(); drawBrain()
+}
+$('on').onclick = () => choose(true)
+$('off').onclick = () => choose(false)
+// ---- 脳 ----
+// 右手を動かす:左の大脳と右の小脳。座標はmm(x+ = 右、y+ = 前、z+ = 上)
+const CORTEX = [[38, -62, -40], [22, -66, -21], [18, -74, -53], [36, -82, -30], [14, -49, -61], [30, -70, -32]]
+const N = 8
+let ways = null, nv = null, az = 25, el = 12
+const len = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
+
+// 線維のファイル(TrackVis形式)を読み、向きをそろえて n 本取り出す
+async function fibers(name, n, up) {
+  const res = await fetch(`data/${name}_L.trk`)
+  if (!res.ok) throw new Error(name)
+  const v = new DataView(await res.arrayBuffer()), all = []
+  for (let o = 1000; o < v.byteLength;) {
+    const c = v.getInt32(o, true), p = []; o += 4
+    for (let i = 0; i < c; i++, o += 12) p.push([v.getFloat32(o, true) - 96, v.getFloat32(o + 4, true) - 132, v.getFloat32(o + 8, true) - 78])
+    if ((p[0][2] < p[c - 1][2]) !== up) p.reverse()
+    all.push(p)
+  }
+  return Array.from({ length: n }, (_, i) => all[Math.floor((i + 0.5) * all.length / n)])
+}
+// 点をなめらかに結ぶ(Catmull-Rom)
+function smooth(q) {
+  const out = [q[0]]
+  for (let i = 0; i < q.length - 1; i++) {
+    const [a, b, c, d] = [q[i - 1] ?? q[i], q[i], q[i + 1], q[i + 2] ?? q[i + 1]]
+    for (let k = 1; k <= 8; k++) { const t = k / 8; out.push(b.map((v, x) => 0.5 * (2 * v + (c[x] - a[x]) * t + (2 * a[x] - 5 * v + 4 * c[x] - d[x]) * t * t + (3 * v - a[x] - 3 * c[x] + d[x]) * t ** 3))) }
+  }
+  return out
+}
+// parts:[点の列, 実データか] をつないだ1本
+function way(parts) {
+  const p = parts.flatMap(([q], i) => (i ? q.slice(1) : q)), at = [0]
+  for (let i = 1; i < p.length; i++) at.push(at[i - 1] + len(p[i], p[i - 1]))
+  return { parts, p, at, all: at.at(-1) }
+}
+async function loadBrain() {
+  nv = new niivue.Niivue({ backColor: [0, 0, 0, 1], show3Dcrosshair: false, isOrientCube: false, isOrientationTextVisible: false, isResizeCanvas: true })
+  await nv.attachTo('gl')
+  const [cst, front, back, drt, ml] = await Promise.all([fibers('cst', N, false), fibers('cpt_f', 5, false), fibers('cpt_p', 3, false), fibers('drt', N, true), fibers('ml', N, true),
+    nv.loadMeshes([{ url: 'data/brain_lite.mz3', rgba255: [200, 175, 165, 255], opacity: 0.13 }])])
+  nv.setSliceType(nv.sliceTypeRender)
+  const each = (f) => Array.from({ length: N }, (_, i) => way(f(i, CORTEX[i % CORTEX.length], i - N / 2 + 0.5)))
+  const copy = [...front, ...back]
+  ways = [
+    { n: 0, color: 'ink', time: 20, lines: each((i, c, o) => [[cst[i], true], [smooth([cst[i].at(-1), [0, -33, -62], [6, -38, -78], [7 + o * 0.3, -42, -112]]), false]]) },
+    { n: 0, color: 'copy', time: 20, guess: true, lines: each((i, c) => [[copy[i], true], [smooth([copy[i].at(-1), [18, -26, -35], [22, -48, -36], c]), false]]) },
+    { n: 1, color: 'sense', time: LATE, guess: true, lines: each((i, c, o) => [[smooth([[13 + o * 0.3, -50, -112], [9, -47, -72], [7, -46, -57], [8, -43, -45], [10, -44, -33], c]), false]]) },
+    { n: 1, color: 'sense', time: LATE, guess: false, lines: each((i, c, o) => [[smooth([[13 + o * 0.3, -50, -112], [7, -47, -76], [0, -44, -60], ml[i][0]]), false], [ml[i], true], [smooth([ml[i].at(-1), [-25, -21, 12], [-32, -22, 32], [-46 + o, -24, 49]]), false]]) },
+    { n: 2, color: 'action', time: 20, guess: true, lines: each((i, c) => [[smooth([c, drt[i][0]]), false], [drt[i], true]]) }
+  ]
+  $('wait').remove()
+  nv.scene.volScaleMultiplier = 1.2
+  turn()
+}
+function turn() { nv.setRenderAzimuthElevation((az + 360) % 360, el); nv.drawScene(); drawBrain() }
+
+function drawBrain() {
+  if (!ways) return
+  const c = $('sig'), g = c.getContext('2d'), r = devicePixelRatio || 1, W = c.clientWidth, H = c.clientHeight
+  if (c.width !== Math.round(W * r)) c.width = Math.round(W * r)
+  if (c.height !== Math.round(H * r)) c.height = Math.round(H * r)
+  g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, W, H)
+  const [m] = nv.calculateMvpMatrix(null, [0, 0, nv.gl.canvas.width, nv.gl.canvas.height], nv.scene.renderAzimuth, nv.scene.renderElevation)
+  const xy = ([x, y, z]) => [(m[0] * x + m[4] * y + m[8] * z + m[12] + 1) / 2 * W, (1 - (m[1] * x + m[5] * y + m[9] * z + m[13])) / 2 * H]
+  g.lineCap = g.lineJoin = 'round'
+  const size = Math.max(0.8, Math.min(1.3, Math.min(W, H) / 380))
+  for (const w of ways) {
+    if (w.guess !== undefined && w.guess !== guess) continue
+    g.strokeStyle = g.fillStyle = col(w.color)
+    g.lineWidth = 1; g.globalAlpha = 0.28
+    for (const real of [true, false]) {
+      g.setLineDash(real ? [] : [1, 4]); g.beginPath()
+      for (const l of w.lines) for (const [q, d] of l.parts) if (d === real) q.forEach((v, i) => g[i ? 'lineTo' : 'moveTo'](...xy(v)))
+      g.stroke()
+    }
+    g.setLineDash([])
+    w.lines.forEach((l, i) => {
+      for (let j = move.i - ((move.i + i * 3) % 6); j > move.i - w.time && j >= 0; j -= 6) { // j:出た時刻
+        const p = Math.min(1, move.sent[j]?.[w.n] ?? 0)
+        if (p < 0.05) continue
+        const q = (move.i - j) / w.time * l.all
+        let k = 0
+        while (k < l.at.length - 2 && l.at[k + 1] < q) k++
+        const f = (q - l.at[k]) / (l.at[k + 1] - l.at[k] || 1)
+        const [x, y] = xy(l.p[k].map((v, a) => v + (l.p[k + 1][a] - v) * f))
+        g.globalAlpha = 0.35 + 0.65 * p; g.beginPath(); g.arc(x, y, (0.9 + 1.5 * p) * size, 0, 7); g.fill()
+      }
+    })
+  }
+  g.globalAlpha = 1
+  g.font = '700 14px "BIZ UDPGothic","Yu Gothic UI","Meiryo","Noto Sans JP",sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'center'; g.lineWidth = 4; g.strokeStyle = '#000'; g.fillStyle = col('ink')
+  for (const [s, p] of [['左の大脳', [-62, -20, 62]], ['右の小脳', [62, -72, -48]]]) { const [x, y] = xy(p), a = Math.min(W - 36, Math.max(36, x)); g.strokeText(s, a, y); g.fillText(s, a, y) }
+}
+let hold = null
+$('brain').onpointerdown = (e) => { hold = [e.clientX, e.clientY]; $('brain').setPointerCapture(e.pointerId) }
+$('brain').onpointermove = (e) => { if (!hold || !ways) return; az -= (e.clientX - hold[0]) * 0.6; el = Math.max(-80, Math.min(80, el + (e.clientY - hold[1]) * 0.5)); hold = [e.clientX, e.clientY]; turn() }
+$('brain').onpointerup = $('brain').onpointercancel = () => { hold = null }
+const rb = new ResizeObserver(() => ways && requestAnimationFrame(turn)); rb.observe($('brain'))
+loadBrain().catch((e) => { console.error(e); $('wait').textContent = '脳を読み込めませんでした。ページを開き直してください。' })
+
+const ro = new ResizeObserver(draw); ro.observe($('stage'))
+document.fonts?.ready.then(draw)
+window.test = { newMove, step, CUPS, get move() { return move }, get ways() { return ways }, turn: (a, b) => { az = a; el = b; turn() } }
+}
+</script></body></html>

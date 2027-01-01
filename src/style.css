@@ -11,7 +11,7 @@
   /* 図の中の色(このアプリで決めたもの。断面の塗りと同じ意味で使う) */
   --image:#000;--lesion:#f0686c;--est:#ffe08a;--artery:#8fa8ff;
   --side:380px;
-  --look:2026-12-31の5; /* 画面の「観察 → 表示」のいちばん下に出る。見た目を変えたら日付も変える */
+  --look:2027-01-01; /* 画面の「観察 → 表示」のいちばん下に出る。見た目を変えたら日付も変える */
 }
 *{box-sizing:border-box}
 body{margin:0;font:400 16px/1.7 var(--font-gothic);background:var(--paper);color:var(--ink);height:100dvh;display:flex;flex-direction:column}
@@ -23,6 +23,7 @@ main{flex:1;display:flex;min-height:0;position:relative}
 canvas{position:absolute;inset:0;width:100%;height:100%;outline:none;touch-action:none}
 
 /* 画像の上の文字。画像の背景は、断面の画像の地と同じ黒にして境目を出さない */
+#flow{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;color:var(--ink)} /* 信号の流れの粒 */
 #labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 #labels span{position:absolute;font-weight:700;font-size:16px;line-height:1.4;padding:0 2px;background:color-mix(in srgb,var(--image) 67%,transparent);white-space:nowrap}
 #labels .name{color:var(--ink-muted);font-weight:400;font-size:14px}

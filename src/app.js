@@ -159,6 +159,7 @@ async function apply() {
   // 読み込みの間に選択が変わっていることがあるので、いまの選択で決め直す
   for (const s of regions()) for (const d of SIDES) if (meshes[key(s, d)]) meshes[key(s, d)].visible = shown.has(s.id) && sideOn(d)
   status.textContent = res.some((x) => x.status === 'rejected') ? '一部の部位を読み込めませんでした。通信を確認して、もう一度チェックを入れてください。' : ''
+  startFlow()
   nv.drawScene()
 }
 
@@ -187,11 +188,12 @@ function buildList() {
   $('list').innerHTML = conf.分類の順.map((g) => `<details><summary>${g} <output></output></summary>
     <div class="row"><button data-all="${g}">全部表示</button><button data-none="${g}">全部消す</button></div><ul>` +
     regions().filter((s) => s.分類 === g).map((s) => `<li><label><input type="checkbox" data-id="${s.id}"><span class="chip" style="background:rgb(${s.色})"></span>${s.名前}${s.種類 === '模式図' ? '【模式図】' : ''}${s.用語 === '未確認' ? '<small class="un">用語未確認</small>' : ''}${s.補足 ? `<small>${s.補足}</small>` : ''}</label>${funcLinks(s.id)}
-      <button data-solo="${s.id}">これだけ</button><button data-go="${s.id}">位置へ</button></li>`).join('') + '</ul></details>').join('')
+      <button data-solo="${s.id}">これだけ</button><button data-go="${s.id}">位置へ</button>${s.流れ ? `<button data-flow="${s.id}" aria-pressed="false">流れ</button>` : ''}</li>`).join('') + '</ul></details>').join('')
   for (const s of regions()) if (!s.初期非表示) shown.add(s.id)
   $('list').addEventListener('change', (e) => { const { id } = e.target.dataset; if (e.target.checked) show(id); else shown.delete(id); apply() })
   $('list').addEventListener('click', async (e) => {
-    const { solo, go, all, none, func } = e.target.dataset
+    const { solo, go, all, none, func, flow } = e.target.dataset
+    if (flow) return toggleFlow(flow)
     if (func) return openFunction(func)
     if (go) return moveTo(await centerOf(conf.構造.find((s) => s.id === go)))
     if (!solo && !all && !none) return

@@ -437,6 +437,7 @@ function setMode(m) {
   nv.drawOpacity = m === 'lesion' ? 0.6 : 0
   nv.opts.crosshairWidth = m === 'lesion' ? 0.3 : 1 // 塗った場所が十字で隠れないように
   setPan([0, 0, 0], 1)
+  startFlow()
   if (m === 'lesion') nv.opts.sliceType = SLICE_TYPE.MULTIPLANAR // 「3Dだけ」のままだと、断面の並びが使われない
   if (m === 'lesion') { setPane('paint'); goTo(pos) } else { nv.customLayout = []; $('layout').querySelector('[aria-pressed=true]').click() }
   paintSlices()

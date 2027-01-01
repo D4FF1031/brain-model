@@ -188,12 +188,11 @@ function buildList() {
   $('list').innerHTML = conf.分類の順.map((g) => `<details><summary>${g} <output></output></summary>
     <div class="row"><button data-all="${g}">全部表示</button><button data-none="${g}">全部消す</button></div><ul>` +
     regions().filter((s) => s.分類 === g).map((s) => `<li><label><input type="checkbox" data-id="${s.id}"><span class="chip" style="background:rgb(${s.色})"></span>${s.名前}${s.種類 === '模式図' ? '【模式図】' : ''}${s.用語 === '未確認' ? '<small class="un">用語未確認</small>' : ''}${s.補足 ? `<small>${s.補足}</small>` : ''}</label>${funcLinks(s.id)}
-      <button data-solo="${s.id}">これだけ</button><button data-go="${s.id}">位置へ</button>${s.流れ ? `<button data-flow="${s.id}" aria-pressed="false">流れ</button>` : ''}</li>`).join('') + '</ul></details>').join('')
+      <button data-solo="${s.id}">これだけ</button><button data-go="${s.id}">位置へ</button></li>`).join('') + '</ul></details>').join('')
   for (const s of regions()) if (!s.初期非表示) shown.add(s.id)
   $('list').addEventListener('change', (e) => { const { id } = e.target.dataset; if (e.target.checked) show(id); else shown.delete(id); apply() })
   $('list').addEventListener('click', async (e) => {
-    const { solo, go, all, none, func, flow } = e.target.dataset
-    if (flow) return toggleFlow(flow)
+    const { solo, go, all, none, func } = e.target.dataset
     if (func) return openFunction(func)
     if (go) return moveTo(await centerOf(conf.構造.find((s) => s.id === go)))
     if (!solo && !all && !none) return
@@ -239,7 +238,7 @@ function openFunction(id) {
   for (const b of document.querySelectorAll(`.ds-row[data-func="${id}"]`)) b.setAttribute('aria-current', 'true') // 最後に開いた働きを、選択中の行にする
   openPop(w.名前, `<p class="lead">${w.ひとこと}</p>
     <h3>流れ</h3><ol class="flow">${w.流れ.split(' → ').map((v) => `<li>${v}</li>`).join('')}</ol>
-    <div class="row"><button data-show="${id}">関わる部位だけを画像に表示</button></div>
+    <div class="row">${w.動き ? `<button data-route="${id}">流れを3Dで見る</button>` : ''}<button data-show="${id}">関わる部位だけを画像に表示</button></div>
     <h3>わかっていること</h3>${items(w.内容)}
     <details class="fold"><summary>まだわかっていないこと</summary>${items(w.未解明, '?')}</details>
     <details class="fold"><summary>印の意味・表示される部位</summary>${marks()}<p>${w.区画の注意}</p></details>`)
@@ -272,7 +271,9 @@ function buildFunctions() {
   $('funcs').addEventListener('click', (e) => { if (e.target.dataset.func) openFunction(e.target.dataset.func) })
   $('swap').innerHTML = `<p>${funcs.左右が逆の人.ひとこと}</p>${items(funcs.左右が逆の人.内容)}<h3>まだわかっていないこと</h3>${items(funcs.左右が逆の人.未解明, '?')}${marks()}`
   for (const b of document.querySelectorAll('.imaging')) b.addEventListener('click', openImaging)
+  bindRoute()
   $('fdlg').addEventListener('click', (e) => {
+    if (e.target.dataset.route) return startRoute(e.target.dataset.route)
     if (e.target.dataset.show) return showFunction(e.target.dataset.show)
     if (e.target === $('fdlg') || e.target.dataset.close !== undefined) $('fdlg').close() // 窓の外を押しても閉じる
   })

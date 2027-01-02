@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>基底核の試作</title>
+<meta name="claude:search" content="基底核が、やりたい動きだけのブレーキを外す流れを、左の大脳の3Dの断面で見る日本語の試作ページ。ハイパー直接路、直接路、間接路の順に、光の粒がゆっくり流れ、要所で止まって短い一言が出る。黒に近い背景。">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=Zen+Kaku+Gothic+New:wght@500&display=swap">
+<style>
+:root{color-scheme:dark;--paper:#060d11;--ink:#e4eef1;--muted:#8c9ea6;--line:#1b282e;--button:#2b3e46;--action:#6fd3e6;--fill:#1d424e;--stop:#ff8272}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;height:100dvh;display:flex;flex-direction:column;background:var(--paper);color:var(--ink);font:16px/1.6 "BIZ UDPGothic","Yu Gothic UI","Meiryo","Noto Sans JP",sans-serif}
+#brain{flex:1;min-height:240px;position:relative;background:#000;overflow:hidden;touch-action:none;cursor:grab}
+canvas{position:absolute;inset:0;width:100%;height:100%}
+#key{position:absolute;left:12px;right:12px;top:10px;display:flex;justify-content:space-between;gap:12px;margin:0;font-size:14px;pointer-events:none}#key b::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:currentColor;margin:0 5px 0 10px}#road{font-weight:700}
+#wait{position:absolute;inset:0;display:grid;place-items:center;margin:0;color:var(--muted);font-size:14px}
+footer{flex:none;width:100%;max-width:720px;margin:0 auto;padding:12px 16px 14px}
+#say{height:96px;display:grid;align-content:center;text-align:center;border:0}
+#say p{margin:0;text-wrap:balance}#main{font:500 22px/1.45 "Zen Kaku Gothic New","Yu Gothic UI","Meiryo","Noto Sans JP",sans-serif}#sub{font-size:15px;color:var(--muted)}
+#say.move #main{color:var(--muted)}
+b{font-weight:inherit;display:inline-block}.c{color:var(--action)}.r{color:var(--stop)}
+#ctl{display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:8px}
+button{font:inherit;min-height:48px;padding:6px 10px;border:1px solid var(--button);border-radius:6px;background:transparent;color:inherit;cursor:pointer}
+#play{font-weight:700;background:var(--fill);border-color:var(--action)}button:disabled{color:var(--muted);border-style:dashed;cursor:default}
+button:focus-visible,summary:focus-visible{outline:2px solid var(--action);outline-offset:2px}
+details{margin-top:8px;font-size:14px;color:var(--muted)}summary{cursor:pointer}details p{margin:4px 0}a{color:var(--action)}
+</style></head><body>
+<div id="brain"><canvas id="gl"></canvas><canvas id="sig" role="img" aria-label="基底核の信号の流れ"></canvas><p id="key"><span id="road"></span><span><b class="c">進める</b><b class="r">抑える</b></span></p><p id="wait">脳を読み込んでいます…</p></div>
+<footer><div id="say" role="status"><p id="main"></p><p id="sub"></p></div>
+<div id="ctl"><button id="back">戻る</button><button id="play" disabled>始める</button><button id="next">次へ</button></div>
+<details><summary>考え方のモデル・出典</summary><p>左の大脳を前から見た断面。経路はすべて模式図。核は、前の部分を切り落としている。黒質(ドパミン)は省略。</p>
+<p>3つの経路の順番:<a href="https://doi.org/10.1016/s0168-0102(02)00027-5">Nambu 2002</a>(総説のモデル)。直接路と間接路が同時に働く(マウス):<a href="https://doi.org/10.1038/nature11846">Cui 2013</a>。いずれも要旨だけ確認。つながり:北海道大学の解剖学教材(PDF 62〜64枚目)。核の形:MASSP 2.0(<a href="https://doi.org/10.7554/eLife.59430">Bazin 2020</a>、CC BY 4.0)を平均脳に合わせて使用。</p></details></footer>
+<script src="vendor/niivue-0.69.0.umd.js"></script>
+<script>
+{
+const $ = (id) => document.getElementById(id)
+const css = getComputedStyle(document.documentElement), col = (n) => css.getPropertyValue('--' + n).trim()
+const FLOW = 5 // 流れる時間(秒)
+// 場所:at=名前の線をつなぐ点(mm)、off=名前を置く向き(mm)、out=その核が相手に出す信号
+const SPOT = {
+  M1: { file: 'bg/m1', name: '一次運動野', at: [-40, -3, 56], off: [-4, 14], out: 'action' },
+  被殻: { file: 'bg/putamen', name: '被殻', at: [-32, -3, 5], off: [-15, 5], out: 'stop' },
+  外節: { file: 'bg/gpe', name: '淡蒼球外節', at: [-25, -3, -3], off: [-15, -17], out: 'stop' },
+  内節: { file: 'bg/gpi', name: '淡蒼球内節', at: [-19, -3, -7], off: [0, -22], out: 'stop' },
+  下核: { file: 'bg/stn', name: '視床下核', at: [-9, -11, -7], off: [7, -9], out: 'action' },
+  視床: { file: 'm/th_vl_L', name: '視床(VL核)', at: [-11, -6, 12], off: [7, 9], out: 'action' }
+}
+// 経路(すべて模式図)。断面の手前を通る
+const WAY = {
+  m_s: { c: 'action', p: [[-36, -3, 54], [-28, -5, 35], [-21, -8, 15], [-16, -9, 2], [-11.5, -11, -5.5]] },
+  m_p: { c: 'action', p: [[-41, -3, 54], [-38, -3, 36], [-34, -3, 20], [-31, -3, 8]] },
+  p_i: { c: 'stop', p: [[-31, -3, -3], [-27, -2, -9], [-22, -2, -9], [-19.5, -3, -5.5]] },
+  p_e: { c: 'stop', p: [[-31, -3, 3], [-28, -2, 4], [-24.5, -3, 1]] },
+  e_s: { c: 'stop', p: [[-24, -3, -4], [-21, -2, -11], [-16, -5, -13.5], [-10.5, -10, -10]] },
+  s_i: { c: 'action', p: [[-11.5, -10, -8], [-14, -6, -10], [-17.5, -3, -6]] },
+  i_v: { c: 'stop', p: [[-18, -3, -3], [-14, -6, -2], [-10, -7, 0], [-9, -6, 5], [-12, -6, 9]] },
+  v_m: { c: 'action', p: [[-13, -6, 13], [-16, -5, 26], [-22, -4, 42], [-31, -3, 56]] }
+}
+// 止まって一言 → 流れる、の順。go:[経路, 流れ始め, 流れ終わり]。lev:核の働きの強さの変化 [値, 変わる時]
+const A = 'ハイパー直接路', B = '直接路', C = '間接路'
+const STEPS = [
+  { at: '内節', main: '<b>淡蒼球内節は、</b><b>ふだんから</b><b class="r">視床を抑えている</b>', sub: 'ブレーキがかかった状態', go: [['i_v', 0, 1]], during: '視床は静かで、<b>余計な動きは出ない</b>', lev: {} },
+  { road: A, at: 'M1', main: '動く直前、まず<b class="r">ブレーキを強める</b>', sub: '運動野の信号が、先に視床下核へ届く', go: [['m_s', 0, 1]], during: '一次運動野から<b>視床下核へ</b>', lev: { 下核: [1, 0.9] } },
+  { road: A, at: '下核', main: '視床下核が、<b>淡蒼球内節を</b><b class="c">働かせる</b>', sub: '抑える役が、もっと強く抑える', go: [['s_i', 0, 0.45], ['i_v', 0.45, 1]], during: 'ブレーキが<b>全体に強まる</b>', lev: { 内節: [1, 0.4], 下核: [0, 0.8] } },
+  { road: B, at: 'M1', main: '次に、<b>やりたい動きの</b><b>信号を送る</b>', sub: '', go: [['m_p', 0, 1]], during: '一次運動野から<b>被殻へ</b>', lev: { 被殻: [1, 0.85] } },
+  { road: B, at: '被殻', main: '被殻が、<b>淡蒼球内節を</b><b class="r">抑える</b>', sub: '「抑える役」を抑える = ブレーキが外れる', go: [['p_i', 0, 0.75]], during: '淡蒼球内節が<b>静かになる</b>', lev: { 内節: [0.08, 0.6], 視床: [1, 0.8] } },
+  { road: B, at: '視床', main: '視床が自由になり、<b class="c">動きが出る</b>', sub: 'ほかの動きのブレーキは、かかったまま', go: [['v_m', 0, 1]], during: '視床から<b>一次運動野へ</b>', lev: { M1: [1, 0.85], 被殻: [0, 0.5] } },
+  { road: C, at: 'M1', main: '終わりに、<b class="r">ブレーキを</b><b class="r">かけ直す</b>', sub: '', go: [['m_p', 0, 0.6], ['p_e', 0.6, 1]], during: '被殻が、<b>淡蒼球外節を抑える</b>', lev: { 被殻: [1, 0.55], 外節: [0.05, 0.85] } },
+  { road: C, at: '外節', main: '<b>淡蒼球外節が静まり、</b><b>視床下核が働き出す</b>', sub: '視床下核も、ふだんは外節に抑えられている', go: [['s_i', 0.2, 0.55], ['i_v', 0.55, 1]], during: '淡蒼球内節が<b>また視床を抑える</b>', lev: { 下核: [1, 0.05], 内節: [1, 0.5], 視床: [0, 0.75], M1: [0, 0.8], 被殻: [0, 0.3] } },
+  { at: '内節', main: 'この順番で、<b>必要な動きだけが出る</b>', sub: '実際は、直接路と間接路が同時にも働く', lev: {} }
+]
+const REST = { M1: 0, 被殻: 0, 外節: 0.55, 内節: 0.7, 下核: 0, 視床: 0 }
+let ways = null, nv = null, az = 186, el = 4
+const ease = (x) => x * x * (3 - 2 * x), clamp = (x) => Math.min(1, Math.max(0, x))
+// いまの働きの強さ(0〜1)。前の場面の終わりから、この場面の変化を足す。一言の間は、話の中心の運動野も光らせる
+function level(k) {
+  let v = REST[k]
+  for (let i = 0; i < n; i++) v = STEPS[i].lev[k]?.[0] ?? v
+  const s = STEPS[n], e = s.lev[k]
+  if (k === 'M1' && s.at === 'M1') return Math.max(v, 1 - clamp((flow - 0.5) / 0.4))
+  return e && flow > 0 ? v + (e[0] - v) * ease(clamp((flow - e[1]) / 0.2)) : v
+}
+// 点をなめらかに結ぶ(Catmull-Rom)
+function smooth(q) {
+  const out = [q[0]]
+  for (let i = 0; i < q.length - 1; i++) {
+    const [a, b, c, d] = [q[i - 1] ?? q[i], q[i], q[i + 1], q[i + 2] ?? q[i + 1]]
+    for (let k = 1; k <= 8; k++) { const t = k / 8; out.push(b.map((v, x) => 0.5 * (2 * v + (c[x] - a[x]) * t + (2 * a[x] - 5 * v + 4 * c[x] - d[x]) * t * t + (3 * v - a[x] - 3 * c[x] + d[x]) * t ** 3))) }
+  }
+  return out
+}
+
+async function load() {
+  nv = new niivue.Niivue({ backColor: [0, 0, 0, 1], show3Dcrosshair: false, isOrientCube: false, isOrientationTextVisible: false, isResizeCanvas: true })
+  await nv.attachTo('gl')
+  const mesh = (file, rgb, opacity) => niivue.NVMesh.loadFromUrl({ url: `data/${file}.mz3`, gl: nv.gl, rgba255: [...rgb, 255], opacity })
+  const hex = (n) => [1, 3, 5].map((i) => parseInt(col(n).slice(i, i + 2), 16))
+  const all = await Promise.all([mesh('bg/slab_gm', [88, 82, 80], 1), mesh('bg/slab_wm', [126, 119, 116], 1), mesh('bg/caudate', [158, 150, 146], 1),
+    ...Object.values(SPOT).flatMap((s) => [mesh(s.file, [158, 150, 146], 1), mesh(s.file, hex(s.out), 0)])])
+  Object.values(SPOT).forEach((s, i) => { s.lit = all[4 + i * 2]; grow(s.lit, 0.5) })
+  for (const m of all) { m.meshShaderIndex = nv.meshShaderNameToNumber('Matte'); nv.addMesh(m) }
+  nv.setSliceType(nv.sliceTypeRender)
+  for (const w of Object.values(WAY)) {
+    w.q = smooth(w.p); w.at = [0]
+    for (let i = 1; i < w.q.length; i++) w.at.push(w.at[i - 1] + Math.hypot(...w.q[i].map((v, a) => v - w.q[i - 1][a])))
+  }
+  ways = WAY
+  $('wait').remove(); $('play').disabled = false
+  fit()
+}
+// 色をつける面を、少しだけ外へ浮かせる(同じ面が重なってちらつくのを防ぐ)
+function grow(m, d) {
+  const P = m.pts, T = m.tris, V = new Float32Array(P.length)
+  for (let i = 0; i < T.length; i += 3) {
+    const [a, b, c] = [T[i] * 3, T[i + 1] * 3, T[i + 2] * 3], u = [0, 1, 2].map((k) => P[b + k] - P[a + k]), v = [0, 1, 2].map((k) => P[c + k] - P[a + k])
+    const q = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+    for (const at of [a, b, c]) for (let k = 0; k < 3; k++) V[at + k] += q[k]
+  }
+  for (let i = 0; i < P.length; i += 3) { const l = Math.hypot(V[i], V[i + 1], V[i + 2]) || 1; for (let k = 0; k < 3; k++) P[i + k] += V[i + k] / l * d }
+  m.updateMesh(nv.gl)
+}
+// 画面に合わせて大きさを決める(断面の幅 約72mm、高さ 約113mm)
+function fit() {
+  nv.scene.volScaleMultiplier = 1
+  const xy = project(), [a, b] = [xy([-36, -20, 0]), xy([-36, -20, 50])], W = $('sig').clientWidth, H = $('sig').clientHeight
+  nv.scene.volScaleMultiplier = Math.min(W / 84, H / 124) * 50 / Math.hypot(a[0] - b[0], a[1] - b[1])
+  turn()
+}
+function project() {
+  nv.setRenderAzimuthElevation((az + 360) % 360, el)
+  const W = $('sig').clientWidth, H = $('sig').clientHeight, [m] = nv.calculateMvpMatrix(null, [0, 0, nv.gl.canvas.width, nv.gl.canvas.height], nv.scene.renderAzimuth, nv.scene.renderElevation)
+  return ([x, y, z]) => [(m[0] * x + m[4] * y + m[8] * z + m[12] + 1) / 2 * W, (1 - (m[1] * x + m[5] * y + m[9] * z + m[13])) / 2 * H]
+}
+function turn() { nv.setRenderAzimuthElevation((az + 360) % 360, el); nv.drawScene(); draw() }
+
+// ---- 進み方 ----
+// n:何番めの一言か。flow:0なら止まって一言、0〜1なら流れている途中
+let n = 0, flow = 0, held = 0, playing = false, last = 0
+const plain = (s) => s.replace(/<[^>]+>/g, '')
+const readTime = (s) => 2.5 + plain(s.main + s.sub).length * 0.11 // 読む時間(秒)
+let shownKey = ''
+function say() {
+  const s = STEPS[n], k = n + (flow > 0 ? 'f' : '')
+  if (k !== shownKey) {
+    shownKey = k
+    $('main').innerHTML = flow > 0 ? s.during : s.main; $('sub').innerHTML = flow > 0 ? s.note ?? '' : s.sub
+  }
+  $('road').textContent = s.road ?? ''
+  $('back').disabled = n === 0 && flow === 0; $('next').disabled = !s.go
+  $('play').textContent = playing ? '止める' : !s.go && held > 0 ? 'もう一度' : n || flow || held ? '続ける' : '始める'
+}
+function frame(now) {
+  if (!playing) return
+  const d = Math.min(0.1, (now - last) / 1000); last = now
+  const s = STEPS[n]
+  if (flow > 0) {
+    flow += d / FLOW
+    if (flow >= 1) { n++; flow = 0; held = 0 }
+  } else {
+    held += d
+    if (!s.go) playing = false
+    else if (held > readTime(s)) flow = 0.0001
+  }
+  say(); draw()
+  if (playing) requestAnimationFrame(frame)
+}
+function start() { playing = true; last = performance.now(); requestAnimationFrame(frame) }
+$('play').onclick = () => {
+  if (playing) playing = false
+  else { if (!STEPS[n].go) { n = 0; flow = 0; held = 0 } start() }
+  say(); draw()
+}
+// 次へ:止まっているときは流れ始める。流れているときは次の一言へ
+$('next').onclick = () => { if (flow > 0) { n++; flow = 0; held = 0 } else flow = 0.0001; if (STEPS[n].go && !playing && flow > 0) start(); say(); draw() }
+$('back').onclick = () => { if (flow > 0) flow = 0; else if (n) n--; held = 0; say(); draw() }
+
+
+function draw() {
+  if (!ways) return
+  let changed = false
+  for (const [k, s] of Object.entries(SPOT)) { const o = Math.round(level(k) * 40) / 40; if (s.lit.opacity !== o) { s.lit.opacity = o; changed = true } }
+  if (changed) nv.drawScene()
+  const c = $('sig'), g = c.getContext('2d'), r = devicePixelRatio || 1, W = c.clientWidth, H = c.clientHeight
+  if (c.width !== Math.round(W * r)) c.width = Math.round(W * r)
+  if (c.height !== Math.round(H * r)) c.height = Math.round(H * r)
+  g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, W, H)
+  const xy = project(), mm = Math.hypot(...[0, 1].map((i) => xy([-36, -20, 0])[i] - xy([-36, -20, 10])[i])) / 10, s = STEPS[n]
+  g.lineCap = g.lineJoin = 'round'
+  // 経路。黒いふちをつけて、先に「進める=矢印」「抑える=横棒」を描く
+  const line = (w, width, alpha) => {
+    const q = w.q.map(xy), [x, y] = q.at(-1), [u, v] = q.at(-4), d = Math.atan2(y - v, x - u), z = Math.max(5, 1.5 * mm)
+    for (const [style, extra] of [['#000', 3], [col(w.c), 0]]) {
+      g.globalAlpha = alpha; g.strokeStyle = style; g.lineWidth = width + extra
+      g.beginPath(); q.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](...p))
+      if (w.c === 'action') for (const t of [2.5, -2.5]) { g.moveTo(x, y); g.lineTo(x + Math.cos(d + t) * z, y + Math.sin(d + t) * z) }
+      else { g.moveTo(x + Math.cos(d + 1.57) * z, y + Math.sin(d + 1.57) * z); g.lineTo(x - Math.cos(d + 1.57) * z, y - Math.sin(d + 1.57) * z) }
+      g.stroke()
+    }
+  }
+  const go = s.go ?? [], busy = go.map((q) => q[0])
+  // ブレーキ(内節→視床)は、いつも見せる。太さが強さ
+  const brake = level('内節')
+  line(WAY.i_v, 1 + 4 * brake, 0.35 + 0.65 * brake)
+  // 間接路では、外節→視床下核の抑えも見せる。外節が静まると細くなる
+  const held2 = level('外節')
+  if (s.road === C) line(WAY.e_s, 1 + 4 * held2, 0.35 + 0.65 * Math.min(1, held2 * 1.6))
+  for (const [k] of go) if (k !== 'i_v') line(WAY[k], 2, flow > 0 ? 1 : 0.7)
+  if (flow > 0) for (const [k, a, b] of go) {
+    const w = WAY[k], t = (flow - a) / (b - a), all = w.at.at(-1), R = Math.max(3, 0.85 * mm), N = Math.max(3, Math.min(7, Math.round(all / 4))), spread = Math.min(0.5, N * 0.09)
+    for (let j = 0; j < N; j++) {
+      const f = t * (1 + spread) - j / N * spread
+      if (f <= 0 || f >= 1) continue
+      const q = f * all
+      let i = 0
+      while (i < w.at.length - 2 && w.at[i + 1] < q) i++
+      const h = (q - w.at[i]) / (w.at[i + 1] - w.at[i] || 1), [x, y] = xy(w.q[i].map((v, d) => v + (w.q[i + 1][d] - v) * h))
+      g.globalAlpha = 1; g.beginPath(); g.arc(x, y, R, 0, 7); g.lineWidth = 3; g.strokeStyle = '#000'; g.stroke(); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 2; g.strokeStyle = col(w.c); g.stroke()
+    }
+  }
+  g.globalAlpha = 1
+  for (const [k, { name, at, off, out }] of Object.entries(SPOT)) {
+    const now = flow === 0 && s.at === k, [x, y] = xy(at), size = now ? 17 : 14
+    g.font = `700 ${size}px "BIZ UDPGothic","Yu Gothic UI","Meiryo","Noto Sans JP",sans-serif`; g.textBaseline = 'middle'; g.textAlign = 'center'
+    const half = g.measureText(name).width / 2 + 6, X = Math.min(W - half, Math.max(half, x - off[0] * mm)), Y = y - off[1] * mm
+    g.globalAlpha = 0.7; g.strokeStyle = col('ink'); g.lineWidth = 1; g.beginPath(); g.moveTo(x, y); g.lineTo(X, Y + Math.sign(off[1]) * 9); g.stroke(); g.globalAlpha = 1
+    g.lineWidth = 4; g.strokeStyle = '#000'; g.strokeText(name, X, Y); g.fillStyle = col(level(k) > 0.3 ? out : 'ink'); g.fillText(name, X, Y)
+  }
+}
+let hold = null
+$('brain').onpointerdown = (e) => { hold = [e.clientX, e.clientY]; $('brain').setPointerCapture(e.pointerId) }
+$('brain').onpointermove = (e) => { if (!hold || !ways) return; az += (e.clientX - hold[0]) * 0.6; el = Math.max(-80, Math.min(80, el + (e.clientY - hold[1]) * 0.5)); hold = [e.clientX, e.clientY]; turn() }
+$('brain').onpointerup = $('brain').onpointercancel = () => { hold = null }
+const rb = new ResizeObserver(() => ways && requestAnimationFrame(fit)); rb.observe($('brain'))
+say()
+load().catch((e) => { console.error(e); $('wait').textContent = '脳を読み込めませんでした。ページを開き直してください。' })
+window.test = { get s() { return { n, flow, held, playing, ready: !!ways } }, set(a, b) { playing = false; n = a; flow = b; say(); draw() }, level, N: STEPS.length, xy: (q) => project()(q) }
+}
+</script></body></html>
